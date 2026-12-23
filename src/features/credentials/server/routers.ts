@@ -5,15 +5,17 @@ import {
   createCredentialSchema,
   updateCredentialSchema,
 } from "@/features/credentials/schema";
+import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
+import { listTelegramChats } from "@/features/executions/lib/telegram";
 import prisma from "@/lib/db";
 import { containsText, listInput } from "@/lib/list-input";
 import { notFoundAs } from "@/trpc/errors";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
-import { storeCredentialValue } from "../lib/credential-value";
 import {
-  isAllowedWebhookUrl,
-  isWebhookCredentialType,
-} from "../lib/webhook-url";
+  readCredentialValue,
+  storeCredentialValue,
+} from "../lib/credential-value";
+import { getCredentialValueProblem } from "../lib/token-format";
 
 const credentialPublicSelect = {
   id: true,
@@ -53,18 +55,11 @@ export const credentialsRouter = createTRPCRouter({
         });
       }
 
-      if (
-        input.value &&
-        isWebhookCredentialType(existing.type) &&
-        !isAllowedWebhookUrl(input.value, existing.type)
-      ) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message:
-            existing.type === "DISCORD"
-              ? "Enter a valid Discord webhook URL"
-              : "Enter a valid Slack webhook URL",
-        });
+      const problem = input.value
+        ? getCredentialValueProblem(existing.type, input.value)
+        : null;
+      if (problem) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: problem });
       }
 
       return prisma.credential.update({
@@ -176,4 +171,33 @@ export const credentialsRouter = createTRPCRouter({
         orderBy: { name: "asc" },
       }),
     ),
+
+  findTelegramChats: protectedProcedure
+    .input(z.object({ credentialId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const credential = await prisma.credential.findFirst({
+        where: {
+          id: input.credentialId,
+          userId: ctx.auth.user.id,
+          type: "TELEGRAM",
+        },
+        select: { value: true },
+      });
+      if (!credential) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "This bot was removed from your credentials. Pick another.",
+        });
+      }
+
+      const token = readCredentialValue(credential.value);
+      try {
+        return await listTelegramChats(token, AbortSignal.timeout(15_000));
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: toUserErrorMessage(error).replace(/^Telegram: /, ""),
+        });
+      }
+    }),
 });

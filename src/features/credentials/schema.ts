@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { CREDENTIAL_TYPES } from "./config";
-import {
-  isAllowedWebhookUrl,
-  isWebhookCredentialType,
-} from "./lib/webhook-url";
+import { getCredentialValueProblem } from "./lib/token-format";
 
 export const credentialNameSchema = z
   .string()
@@ -23,19 +20,11 @@ export const refineCredentialValue = (
   data: { type: string; value?: string },
   ctx: z.RefinementCtx,
 ) => {
-  if (!data.value || !isWebhookCredentialType(data.type)) {
-    return;
-  }
-
-  if (!isAllowedWebhookUrl(data.value, data.type)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["value"],
-      message:
-        data.type === "DISCORD"
-          ? "Enter a valid Discord webhook URL"
-          : "Enter a valid Slack webhook URL",
-    });
+  const problem = data.value
+    ? getCredentialValueProblem(data.type, data.value)
+    : null;
+  if (problem) {
+    ctx.addIssue({ code: "custom", path: ["value"], message: problem });
   }
 };
 
@@ -73,6 +62,3 @@ export const credentialUpdateFormSchema = z
     }
     refineCredentialValue(data, ctx);
   });
-
-export type CreateCredentialInput = z.infer<typeof createCredentialSchema>;
-export type UpdateCredentialInput = z.infer<typeof updateCredentialSchema>;

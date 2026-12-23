@@ -3,6 +3,7 @@ import { reapAbandonedExecutions } from "@/features/executions/lib/execution-sto
 import {
   type ExecutionStatusMessage,
   getLatestRunMessages,
+  openStatusStreams,
   type StatusMessage,
   subscribeToWorkflow,
 } from "@/features/executions/lib/status-bus";
@@ -109,13 +110,18 @@ export async function GET(
 
       const heartbeatTimer = setInterval(heartbeat, HEARTBEAT_MS);
       const lifetimeTimer = setTimeout(() => close(), MAX_CONNECTION_MS);
-      const unsubscribe = subscribeToWorkflow(workflowId, send);
+      const unsubscribe = subscribeToWorkflow(workflowId, send, (event) =>
+        write(`data: ${JSON.stringify(event)}\n\n`),
+      );
+      const closeOnShutdown = () => close();
+      openStatusStreams.add(closeOnShutdown);
 
       close = () => {
         close = () => {};
         clearInterval(heartbeatTimer);
         clearTimeout(lifetimeTimer);
         unsubscribe();
+        openStatusStreams.delete(closeOnShutdown);
         try {
           controller.close();
         } catch {}

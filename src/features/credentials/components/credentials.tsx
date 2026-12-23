@@ -73,7 +73,7 @@ export const CredentialsList = () => {
 export const CredentialsHeader = () => (
   <EntityHeader
     title="Credentials"
-    description="Manage reusable connections for workflow nodes"
+    description="Keys and links your steps use to reach other services"
   />
 );
 
@@ -105,7 +105,7 @@ export const CredentialsEmpty = () => {
       icon={<KeyIcon className="size-6" />}
       title="No credentials yet"
       actionLabel="Add your first credential"
-      message="Save an API key or webhook URL once, then reuse it in any workflow."
+      message="A credential lets your steps use Gemini, Slack and other services. Add it once and use it in any workflow."
     />
   );
 };

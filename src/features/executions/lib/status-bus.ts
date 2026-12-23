@@ -1,9 +1,13 @@
+import type { Branch } from "@/features/executions/lib/branches";
+import type { TriggerEventMessage } from "@/features/triggers/lib/trigger-event";
+
 export type NodeStatusMessage = {
   type: "node";
   executionId: string;
   nodeId: string;
-  status: "loading" | "success" | "error";
+  status: "loading" | "success" | "error" | "skipped";
   error?: string;
+  branch?: Branch;
 };
 
 export type ExecutionStatusMessage = {
@@ -16,6 +20,7 @@ export type ExecutionStatusMessage = {
 export type StatusMessage = NodeStatusMessage | ExecutionStatusMessage;
 
 type Listener = (message: StatusMessage) => void;
+type TriggerListener = (message: TriggerEventMessage) => void;
 
 type Run = {
   execution: ExecutionStatusMessage;
@@ -25,18 +30,36 @@ type Run = {
 type Channel = {
   runs: Map<string, Run>;
   listeners: Set<Listener>;
+  triggerListeners?: Set<TriggerListener>;
 };
 
 const MAX_CHANNELS = 500;
 const MAX_RUNS_PER_CHANNEL = 5;
 
-const NODE_STATUS_ORDER = { loading: 1, error: 2, success: 3 } as const;
+const NODE_STATUS_ORDER = {
+  loading: 1,
+  skipped: 2,
+  error: 2,
+  success: 3,
+} as const;
 
 const globalForBus = globalThis as unknown as {
   __m9mStatusBus?: Map<string, Channel>;
+  __m9mStatusStreams?: Set<() => void>;
 };
 globalForBus.__m9mStatusBus ??= new Map();
 const channels = globalForBus.__m9mStatusBus;
+
+const trackOpenStreams = () => {
+  const streams = new Set<() => void>();
+  process.once("SIGTERM", () => {
+    for (const close of [...streams]) close();
+  });
+  return streams;
+};
+globalForBus.__m9mStatusStreams ??= trackOpenStreams();
+
+export const openStatusStreams = globalForBus.__m9mStatusStreams;
 
 const touchChannel = (workflowId: string) => {
   const channel = channels.get(workflowId) ?? {
@@ -152,10 +175,35 @@ export const getLatestRunMessages = (workflowId: string): StatusMessage[] => {
   ];
 };
 
-export const subscribeToWorkflow = (workflowId: string, listener: Listener) => {
-  touchChannel(workflowId).listeners.add(listener);
+export const hasWorkflowListeners = (workflowId: string) =>
+  (channels.get(workflowId)?.listeners.size ?? 0) > 0;
+
+export const publishTriggerEvent = (
+  workflowId: string,
+  event: Omit<TriggerEventMessage, "type">,
+) => {
+  const listeners = channels.get(workflowId)?.triggerListeners ?? [];
+  for (const listener of [...listeners]) {
+    try {
+      listener({ type: "trigger", ...event });
+    } catch {}
+  }
+};
+
+export const subscribeToWorkflow = (
+  workflowId: string,
+  listener: Listener,
+  triggerListener?: TriggerListener,
+) => {
+  const subscribed = touchChannel(workflowId);
+  subscribed.listeners.add(listener);
+  if (triggerListener) {
+    subscribed.triggerListeners ??= new Set();
+    subscribed.triggerListeners.add(triggerListener);
+  }
 
   return () => {
+    if (triggerListener) subscribed.triggerListeners?.delete(triggerListener);
     const channel = channels.get(workflowId);
     channel?.listeners.delete(listener);
     if (channel && channel.listeners.size === 0 && channel.runs.size === 0) {

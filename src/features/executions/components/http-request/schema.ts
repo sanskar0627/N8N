@@ -23,6 +23,7 @@ export const httpRequestFormSchema = z
     method: z.enum(HTTP_METHODS),
     body: z.string(),
     headers: z.array(z.object({ key: z.string().trim(), value: z.string() })),
+    keepGoing: z.boolean().optional(),
   })
   .superRefine((values, ctx) => {
     const urlProblem = getUrlTemplateProblem(values.endpoint);

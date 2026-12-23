@@ -1,4 +1,5 @@
 import { NonRetriableError } from "inngest";
+import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import {
   readErrorMessage,
   readLimitedResponseBody,
@@ -11,8 +12,10 @@ import {
   assertSafeHttpUrl,
   type SafeHttpTarget,
   sanitizeHttpHeaders,
+  UnknownHostError,
 } from "@/features/executions/lib/safe-http-url";
 import { nodeStepId } from "@/features/executions/lib/step-id";
+import { withoutStepPrefix } from "@/features/executions/lib/step-summary";
 import { resolveTemplate } from "@/features/executions/lib/template";
 import type { NodeExecutor } from "@/features/executions/types";
 
@@ -25,6 +28,7 @@ type HttpRequestData = {
   method?: HttpMethod;
   body?: string;
   headers?: Array<{ key: string; value: string }>;
+  keepGoing?: boolean;
 };
 
 type OutgoingRequest = {
@@ -34,8 +38,10 @@ type OutgoingRequest = {
   body?: string;
 };
 
-const LABEL = "HTTP Request node";
+const LABEL = "HTTP Request step";
 const MAX_REDIRECTS = 5;
+const KEEP_GOING_TIMEOUT_MS = 45_000;
+const TOO_SLOW = "The server took too long to answer.";
 
 const CROSS_ORIGIN_HEADERS = new Set([
   "accept",
@@ -60,6 +66,18 @@ const CONNECTION_ERRORS: Record<string, string> = {
 
 const fail = (message: string, cause?: unknown) =>
   new NonRetriableError(`${LABEL}: ${message}`, { cause });
+
+class FailedRequest extends NonRetriableError {
+  status: number | null = null;
+}
+
+const failRequest = (
+  message: string,
+  { status = null, cause }: { status?: number | null; cause?: unknown } = {},
+) =>
+  Object.assign(new FailedRequest(`${LABEL}: ${message}`, { cause }), {
+    status,
+  });
 
 const resolveHeaders = (
   headers: HttpRequestData["headers"],
@@ -118,10 +136,10 @@ const buildRequest = async (
   context: Record<string, unknown>,
 ): Promise<OutgoingRequest> => {
   if (!data.endpoint) {
-    throw fail("No endpoint configured.");
+    throw fail("Add a URL.");
   }
   if (!data.method) {
-    throw fail("No method configured.");
+    throw fail("Choose a method.");
   }
   if (!HTTP_METHODS.includes(data.method)) {
     throw fail(`Method "${data.method}" is not supported.`);
@@ -159,11 +177,14 @@ const send = async (
       return await attempt();
     }
   } catch (error) {
+    if (signal?.aborted) {
+      throw failRequest(TOO_SLOW, { cause: error });
+    }
     const code = (error as NodeJS.ErrnoException).code ?? "";
-    throw fail(
+    throw failRequest(
       CONNECTION_ERRORS[code] ??
         `The request failed${code ? ` (${code})` : ""}.`,
-      error,
+      { cause: error },
     );
   }
 };
@@ -201,6 +222,87 @@ const followRedirect = async (
   return { target, method: "GET", headers };
 };
 
+const readBody = async (response: PinnedResponse, signal?: AbortSignal) => {
+  try {
+    return await readLimitedResponseBody(response);
+  } catch (error) {
+    const { status } = response;
+    if (signal?.aborted) throw failRequest(TOO_SLOW, { status, cause: error });
+    throw failRequest(
+      error instanceof NonRetriableError
+        ? withoutStepPrefix(error.message)
+        : "The answer broke off before it was complete.",
+      { status, cause: error },
+    );
+  }
+};
+
+const request = async (
+  data: HttpRequestData,
+  context: Record<string, unknown>,
+  signal?: AbortSignal,
+) => {
+  let outgoing = await buildRequest(data, context);
+  let response = await send(outgoing, signal);
+
+  for (let hop = 1; ; hop++) {
+    const location = response.headers.get("location");
+    if (![301, 302, 303, 307, 308].includes(response.status) || !location) {
+      break;
+    }
+
+    await response.body?.cancel();
+    if (hop > MAX_REDIRECTS) {
+      throw failRequest("Too many redirects.", { status: response.status });
+    }
+    outgoing = await followRedirect(outgoing, response.status, location);
+    response = await send(outgoing, signal);
+  }
+
+  const { status, statusText } = response;
+  if (status < 200 || status > 299) {
+    const reason = await readErrorMessage(response);
+    throw failRequest(
+      `Request failed with status ${status}${reason ? `: ${reason}` : ""}`,
+      { status },
+    );
+  }
+
+  return {
+    ok: true,
+    status,
+    statusText,
+    error: "",
+    httpResponse: { data: await readBody(response, signal) },
+  };
+};
+
+const requestOrFailure = async (
+  data: HttpRequestData,
+  context: Record<string, unknown>,
+  signal?: AbortSignal,
+) => {
+  const timeout = AbortSignal.timeout(KEEP_GOING_TIMEOUT_MS);
+  try {
+    return await request(
+      data,
+      context,
+      signal ? AbortSignal.any([signal, timeout]) : timeout,
+    );
+  } catch (error) {
+    const isFailedRequest =
+      error instanceof FailedRequest || error instanceof UnknownHostError;
+    if (!isFailedRequest || signal?.aborted) throw error;
+    return {
+      ok: false,
+      status: error instanceof FailedRequest ? error.status : null,
+      statusText: "",
+      error: withoutStepPrefix(toUserErrorMessage(error)),
+      httpResponse: { data: null },
+    };
+  }
+};
+
 export const httpRequestExecutor: NodeExecutor<HttpRequestData> = async ({
   data,
   nodeId,
@@ -211,41 +313,9 @@ export const httpRequestExecutor: NodeExecutor<HttpRequestData> = async ({
   await step.run(nodeStepId("http-request", nodeId), async () => {
     const { variableName } = data;
     if (!variableName) {
-      throw fail("No variable name configured.");
+      throw fail("Add a variable name.");
     }
 
-    let request = await buildRequest(data, context);
-    let response = await send(request, signal);
-
-    for (let hop = 1; ; hop++) {
-      const location = response.headers.get("location");
-      if (![301, 302, 303, 307, 308].includes(response.status) || !location) {
-        break;
-      }
-
-      await response.body?.cancel();
-      if (hop > MAX_REDIRECTS) {
-        throw fail("Too many redirects.");
-      }
-      request = await followRedirect(request, response.status, location);
-      response = await send(request, signal);
-    }
-
-    if (response.status < 200 || response.status > 299) {
-      const reason = await readErrorMessage(response);
-      throw fail(
-        `Request failed with status ${response.status}${reason ? `: ${reason}` : ""}`,
-      );
-    }
-
-    return {
-      ...context,
-      [variableName]: {
-        status: response.status,
-        statusText: response.statusText,
-        httpResponse: {
-          data: await readLimitedResponseBody(response),
-        },
-      },
-    };
+    const run = data.keepGoing === true ? requestOrFailure : request;
+    return { ...context, [variableName]: await run(data, context, signal) };
   });

@@ -10,7 +10,10 @@ const SECRET_VALUE_PATTERNS = [
   /\bAIza[A-Za-z0-9_-]{20,}/g,
   /\bxox[a-z]-[A-Za-z0-9-]{8,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
+  /(?<!\d)\d{6,}:[A-Za-z0-9_-]{30,}/g,
+  /\bre_[A-Za-z0-9_]{16,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  /\bm9m_key=[A-Za-z0-9_-]{8,}/g,
   /https:\/\/hooks\.slack\.com\/(?:services|triggers|workflows)\/[^\s"'<>]+/g,
   /https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>]+/g,
 ];

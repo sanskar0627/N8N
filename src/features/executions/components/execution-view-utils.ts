@@ -46,3 +46,17 @@ export const splitOutputWarnings = (
 
   return { warnings: [...new Set(found)], value };
 };
+
+export const splitSkippedSteps = (
+  output: unknown,
+): { skipped: string[]; value: unknown } => {
+  if (!output || typeof output !== "object" || Array.isArray(output)) {
+    return { skipped: [], value: output };
+  }
+
+  const { _skipped: found, ...value } = output as Record<string, unknown>;
+  return Array.isArray(found) &&
+    found.every((item): item is string => typeof item === "string")
+    ? { skipped: found, value }
+    : { skipped: [], value: output };
+};

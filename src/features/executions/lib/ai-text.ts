@@ -48,7 +48,7 @@ export const describeAiError = (
 
   if (status === 401 || status === 403 || /api[ _-]?key/i.test(detail)) {
     return withDetail(
-      "The provider rejected the API key. Check the credential used by this node",
+      "The provider rejected the API key. Check the credential used by this step",
       detail,
     );
   }
@@ -84,13 +84,13 @@ export const createAiExecutor =
   async ({ data, nodeId, context, step, signal }) => {
     const { variableName, apiKey } = data;
     if (!variableName) {
-      throw new NonRetriableError(`${label}: Variable name is required`);
+      throw new NonRetriableError(`${label}: Add a variable name`);
     }
     if (!apiKey) {
-      throw new NonRetriableError(`${label}: API key is required`);
+      throw new NonRetriableError(`${label}: Add a credential`);
     }
     if (!data.userPrompt) {
-      throw new NonRetriableError(`${label}: User prompt is required`);
+      throw new NonRetriableError(`${label}: Add a prompt`);
     }
 
     const model = data.model || defaultModel;
@@ -100,7 +100,7 @@ export const createAiExecutor =
     const prompt = resolveTemplate(data.userPrompt, context, "user prompt");
     if (!prompt.trim()) {
       throw new NonRetriableError(
-        `${label}: The user prompt is empty.${describeMissingVariables(data.userPrompt, context)}`,
+        `${label}: The prompt is empty.${describeMissingVariables(data.userPrompt, context)}`,
       );
     }
 

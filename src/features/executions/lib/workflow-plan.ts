@@ -11,11 +11,15 @@ export type PlanNode = {
 export type PlanConnection = {
   fromNodeId: string;
   toNodeId: string;
+  fromOutput?: string | null;
 };
 
-const EVENT_TRIGGER_TYPES: string[] = [
+export const EVENT_TRIGGER_TYPES: string[] = [
   NodeType.GOOGLE_FORM_TRIGGER,
   NodeType.STRIPE_TRIGGER,
+  NodeType.WEBHOOK_TRIGGER,
+  NodeType.SCHEDULE_TRIGGER,
+  NodeType.GITHUB_TRIGGER,
 ];
 
 const findStartIds = (nodes: PlanNode[], startNodeId?: string) => {
@@ -37,7 +41,7 @@ const findStartIds = (nodes: PlanNode[], startNodeId?: string) => {
 
   throw new WorkflowValidationError(
     nodes.some((node) => EVENT_TRIGGER_TYPES.includes(node.type))
-      ? "This workflow only runs when its trigger receives an event. Add a Manual Trigger to run it by hand."
+      ? "This workflow only runs when its trigger receives an event. Use Run with test data to try it now."
       : "Add a trigger to this workflow, then connect it to at least one step.",
   );
 };
@@ -63,7 +67,7 @@ export const buildExecutionPlan = <T extends PlanNode>(
 
   if (!startNodeId && scoped.connections.length === 0) {
     throw new WorkflowValidationError(
-      "Nothing is connected to the Manual Trigger. Connect it to at least one step, then try again.",
+      "Nothing is connected to the manual trigger. Connect it to at least one step, then try again.",
     );
   }
 

@@ -24,6 +24,7 @@ import {
   refineStep,
   type StepDialogProps,
 } from "@/features/editor/lib/step-form";
+import { hasStoredSecret } from "@/features/workflows/lib/stored-secret";
 import { AI_NODE_CONFIG, type AiNodeType } from "./config";
 import {
   type AiNodeData,
@@ -43,11 +44,11 @@ export const AiNodeDialog = ({
   const config = AI_NODE_CONFIG[node.type as AiNodeType];
   const data = node.data as Partial<AiNodeData>;
   const modelListId = useId();
-  const hasStoredSecret = Boolean(data.userPrompt && !data.credentialId);
+  const usesStoredSecret = hasStoredSecret(node.data) && !data.credentialId;
 
   const form = useForm<AiNodeFormValues>({
     resolver: zodResolver(
-      (hasStoredSecret ? legacyFormSchema : aiNodeFormSchema).superRefine(
+      (usesStoredSecret ? legacyFormSchema : aiNodeFormSchema).superRefine(
         refineStep(takenNames, ["systemPrompt", "userPrompt"]),
       ),
     ),
@@ -73,7 +74,7 @@ export const AiNodeDialog = ({
         form={form as unknown as CredentialForm}
         label={config.credentialLabel}
         type={config.credentialType}
-        hasStoredSecret={hasStoredSecret}
+        hasStoredSecret={usesStoredSecret}
       />
 
       <TemplateField

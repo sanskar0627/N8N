@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { NonRetriableError } from "inngest";
+import { createBranchTracker } from "@/features/executions/lib/branch-tracker";
 import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import {
   activeRuns,
@@ -13,10 +14,11 @@ import {
   publishRunFinished,
   publishRunStarted,
 } from "@/features/executions/lib/status-bus";
-import { findTemplateWarnings } from "@/features/executions/lib/template-warnings";
+import { findStepWarnings } from "@/features/executions/lib/step-warnings";
 import { WorkflowValidationError } from "@/features/executions/lib/workflow-error";
 import {
   buildExecutionPlan,
+  type PlanConnection,
   type PlanNode,
 } from "@/features/executions/lib/workflow-plan";
 import type { WorkflowContext } from "@/features/executions/types";
@@ -60,6 +62,7 @@ type RunParams = {
   workflowId: string;
   userId: string;
   nodes: PlanNode[];
+  connections: PlanConnection[];
   options: StartWorkflowOptions;
 };
 
@@ -68,13 +71,17 @@ const runPlan = async ({
   workflowId,
   userId,
   nodes,
+  connections,
   options,
 }: RunParams) => {
   const deadline = Date.now() + MAX_RUN_MS;
   const warnings: string[] = [];
+  const branches = createBranchTracker(nodes, connections);
   let context: WorkflowContext = { ...options.initialData };
 
   for (const node of nodes) {
+    if (branches.isSkipped(node.id)) continue;
+
     publishNodeStatus(workflowId, {
       executionId,
       nodeId: node.id,
@@ -87,7 +94,9 @@ const runPlan = async ({
           "This run took longer than 30 minutes and was stopped.",
         );
       }
-      warnings.push(...findTemplateWarnings(node, context));
+      warnings.push(
+        ...findStepWarnings(node, context, branches.getSkippedNames()),
+      );
       context = await runNode({
         node,
         workflowId,
@@ -106,20 +115,30 @@ const runPlan = async ({
       const message = await finishExecution(executionId, {
         context,
         warnings,
+        skipped: branches.getSkippedNames(),
         error,
       });
       publishRunFinished(workflowId, executionId, "FAILED", message);
       return;
     }
 
+    const { branch, skippedIds } = branches.finish(node, context);
     publishNodeStatus(workflowId, {
       executionId,
       nodeId: node.id,
       status: "success",
+      ...(branch ? { branch } : {}),
     });
+    for (const nodeId of skippedIds) {
+      publishNodeStatus(workflowId, { executionId, nodeId, status: "skipped" });
+    }
   }
 
-  await finishExecution(executionId, { context, warnings });
+  await finishExecution(executionId, {
+    context,
+    warnings,
+    skipped: branches.getSkippedNames(),
+  });
   publishRunFinished(workflowId, executionId, "SUCCESS");
 };
 
@@ -136,6 +155,7 @@ export const startWorkflowDirect = async (
     throw new WorkflowValidationError("Workflow not found.");
   }
 
+  const connections = graph?.connections ?? workflow.connection;
   const savedNodes = new Map(workflow.nodes.map((node) => [node.id, node]));
   const nodes = buildExecutionPlan(
     (graph?.nodes ?? workflow.nodes).map(({ id, type, data }) => ({
@@ -143,7 +163,7 @@ export const startWorkflowDirect = async (
       type: savedNodes.get(id)?.type ?? type,
       data: savedNodes.get(id)?.data ?? data,
     })),
-    graph?.connections ?? workflow.connection,
+    connections,
     options.startNodeId,
   );
 
@@ -169,6 +189,7 @@ export const startWorkflowDirect = async (
       workflowId,
       userId: workflow.userId,
       nodes,
+      connections,
       options,
     })
       .catch((error) => {

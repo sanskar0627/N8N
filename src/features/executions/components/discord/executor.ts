@@ -19,7 +19,7 @@ type DiscordData = {
   username?: string;
 };
 
-const LABEL = "Discord Node";
+const LABEL = "Discord step";
 const MAX_USERNAME_LENGTH = 80;
 
 export const discordExecutor: NodeExecutor<DiscordData> = async ({
@@ -31,16 +31,18 @@ export const discordExecutor: NodeExecutor<DiscordData> = async ({
 }) => {
   const { variableName, webhookUrl, content: template } = data;
   if (!template) {
-    throw new NonRetriableError(`${LABEL}: Content is required`);
+    throw new NonRetriableError(`${LABEL}: Add a message`);
   }
   if (!webhookUrl) {
-    throw new NonRetriableError(`${LABEL}: Webhook URL is required`);
+    throw new NonRetriableError(`${LABEL}: Add a credential`);
   }
   if (!isAllowedWebhookUrl(webhookUrl, CredentialType.DISCORD)) {
-    throw new NonRetriableError(`${LABEL}: Webhook URL is invalid`);
+    throw new NonRetriableError(
+      `${LABEL}: The webhook URL in this credential is not valid`,
+    );
   }
   if (!variableName) {
-    throw new NonRetriableError(`${LABEL}: Variable name is required`);
+    throw new NonRetriableError(`${LABEL}: Add a variable name`);
   }
 
   const content = truncateText(

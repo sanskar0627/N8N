@@ -112,6 +112,8 @@ export const sanitizeHttpHeaders = (headers: Record<string, string>) => {
   return sanitized;
 };
 
+export class UnknownHostError extends NonRetriableError {}
+
 export const assertSafeHttpUrl = async (
   raw: string,
 ): Promise<SafeHttpTarget> => {
@@ -119,27 +121,26 @@ export const assertSafeHttpUrl = async (
   try {
     url = new URL(raw);
   } catch (error) {
-    throw new NonRetriableError(
-      "HTTP Request node: Endpoint must resolve to a valid URL.",
-      { cause: error },
-    );
+    throw new NonRetriableError("HTTP Request step: This is not a valid URL.", {
+      cause: error,
+    });
   }
 
   if (!["http:", "https:"].includes(url.protocol)) {
     throw new NonRetriableError(
-      "HTTP Request node: Endpoint must use HTTP or HTTPS.",
+      "HTTP Request step: The URL must start with http:// or https://.",
     );
   }
 
   if (url.username || url.password) {
     throw new NonRetriableError(
-      "HTTP Request node: Endpoint must not include credentials.",
+      "HTTP Request step: The URL must not include a user name or password. Use a header instead.",
     );
   }
 
   if (isBlockedHostname(url.hostname)) {
     throw new NonRetriableError(
-      "HTTP Request node: Endpoint host is not allowed.",
+      "HTTP Request step: This address is private, so it can't be reached from here.",
     );
   }
 
@@ -147,7 +148,7 @@ export const assertSafeHttpUrl = async (
   if (isIP(literal)) {
     if (isBlockedIpAddress(literal)) {
       throw new NonRetriableError(
-        "HTTP Request node: Endpoint host is not allowed.",
+        "HTTP Request step: This address is private, so it can't be reached from here.",
       );
     }
     return {
@@ -160,8 +161,8 @@ export const assertSafeHttpUrl = async (
   try {
     addresses = await lookup(url.hostname, { all: true });
   } catch (error) {
-    throw new NonRetriableError(
-      "HTTP Request node: Endpoint host could not be resolved.",
+    throw new UnknownHostError(
+      "HTTP Request step: This address doesn't exist. Check the URL for typos.",
       { cause: error },
     );
   }
@@ -171,7 +172,7 @@ export const assertSafeHttpUrl = async (
     addresses.some((entry) => isBlockedIpAddress(entry.address))
   ) {
     throw new NonRetriableError(
-      "HTTP Request node: Endpoint host is not allowed.",
+      "HTTP Request step: This address is private, so it can't be reached from here.",
     );
   }
 

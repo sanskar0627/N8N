@@ -28,12 +28,35 @@ const HELPERS = new Set(["each", "if", "json", "lookup", "unless", "with"]);
 const SAME_CONTEXT_HELPERS = new Set(["if", "unless"]);
 const PLAIN_SEGMENT = /^[\p{L}\p{N}_$-]+$/u;
 
+const MAX_TAGS = 5_000;
+const MAX_TAG_LENGTH = 5_000;
+const MAX_DEPTH = 200;
+
+export class TemplateError extends Error {}
+
+export const assertReasonableTemplate = (template: string) => {
+  let tags = 0;
+  let depth = 0;
+  for (const [tag] of template.matchAll(/\{\{[^{}]*/g)) {
+    tags++;
+    if (/^\{\{~?\s*[#^]/.test(tag)) depth++;
+    if (/^\{\{~?\s*\//.test(tag)) depth--;
+    if (tags > MAX_TAGS) {
+      throw new TemplateError("it has too many {{ }} values");
+    }
+    if (depth > MAX_DEPTH || tag.length > MAX_TAG_LENGTH) {
+      throw new TemplateError("it is too complex");
+    }
+  }
+};
+
 export const separateClosingBrace = (template: string) =>
   template.replace(/(?<!\{)(\{\{[^{}]*\}\})(?=\})/g, "$1 ");
 
 export const collectTemplateReferences = (
   template: string,
 ): TemplateReference[] => {
+  assertReasonableTemplate(template);
   const references: TemplateReference[] = [];
 
   const visitPath = (

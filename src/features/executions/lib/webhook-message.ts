@@ -10,7 +10,7 @@ export const truncateText = (text: string, maxLength: number) =>
     ? text
     : `${text.slice(0, maxLength - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
 
-const wait = (milliseconds: number, signal?: AbortSignal) =>
+export const wait = (milliseconds: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, milliseconds);
     signal?.addEventListener(

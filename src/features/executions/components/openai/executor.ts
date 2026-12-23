@@ -3,7 +3,7 @@ import { AI_NODE_CONFIG } from "@/features/executions/components/ai-node/config"
 import { createAiExecutor } from "@/features/executions/lib/ai-text";
 
 export const openaiExecutor = createAiExecutor({
-  label: "OpenAI Node",
+  label: "OpenAI step",
   stepName: "openai-generate-text",
   outputField: AI_NODE_CONFIG.OPENAI.outputField,
   defaultModel: AI_NODE_CONFIG.OPENAI.defaultModel,

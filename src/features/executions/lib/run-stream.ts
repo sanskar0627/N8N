@@ -1,4 +1,8 @@
 import {
+  parseTriggerEvent,
+  type TriggerEventMessage,
+} from "@/features/triggers/lib/trigger-event";
+import {
   applyRunEvent,
   initialRunState,
   parseRunEvent,
@@ -27,6 +31,7 @@ const scheduleTimeout = (callback: () => void, delay: number) => {
 export class RunStream {
   private state: RunState = initialRunState;
   private listeners = new Set<() => void>();
+  private triggerListeners = new Set<(event: TriggerEventMessage) => void>();
   private source: EventSourceLike | null = null;
   private cancelRetry: (() => void) | null = null;
   private attempts = 0;
@@ -47,6 +52,13 @@ export class RunStream {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  };
+
+  onTriggerEvent = (listener: (event: TriggerEventMessage) => void) => {
+    this.triggerListeners.add(listener);
+    return () => {
+      this.triggerListeners.delete(listener);
     };
   };
 
@@ -86,7 +98,13 @@ export class RunStream {
     };
     source.onmessage = (message) => {
       const event = parseRunEvent(message.data);
-      if (event) this.dispatch(event);
+      if (event) {
+        this.dispatch(event);
+        return;
+      }
+      const triggerEvent = parseTriggerEvent(message.data);
+      if (!triggerEvent) return;
+      for (const listener of this.triggerListeners) listener(triggerEvent);
     };
     source.onerror = () => {
       if (source.readyState !== CLOSED || this.source !== source) return;
@@ -106,3 +124,33 @@ export class RunStream {
     this.attempts = 0;
   }
 }
+
+type VisibilitySource = Pick<
+  Document,
+  "visibilityState" | "addEventListener" | "removeEventListener"
+>;
+
+export const connectWhileVisible = (
+  stream: Pick<RunStream, "connect" | "wake">,
+  page: VisibilitySource,
+) => {
+  let release: (() => void) | null = null;
+
+  const sync = () => {
+    if (page.visibilityState === "visible") {
+      release ??= stream.connect();
+      stream.wake();
+      return;
+    }
+    release?.();
+    release = null;
+  };
+
+  sync();
+  page.addEventListener("visibilitychange", sync);
+  return () => {
+    page.removeEventListener("visibilitychange", sync);
+    release?.();
+    release = null;
+  };
+};

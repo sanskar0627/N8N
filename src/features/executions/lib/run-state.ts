@@ -1,4 +1,7 @@
-export type NodeRunStatus = "loading" | "success" | "error";
+import { type Branch, isBranch } from "./branches";
+import { withoutStepPrefix } from "./step-summary";
+
+export type NodeRunStatus = "loading" | "success" | "error" | "skipped";
 export type RunStatus = "RUNNING" | "SUCCESS" | "FAILED";
 
 export type RunEvent =
@@ -8,6 +11,7 @@ export type RunEvent =
       nodeId: string;
       status: NodeRunStatus;
       error?: string;
+      branch?: Branch;
     }
   | {
       type: "execution";
@@ -16,7 +20,11 @@ export type RunEvent =
       error?: string;
     };
 
-export type NodeRunState = { status: NodeRunStatus; error?: string };
+export type NodeRunState = {
+  status: NodeRunStatus;
+  error?: string;
+  branch?: Branch;
+};
 
 export type RunState = {
   executionId: string | null;
@@ -33,7 +41,12 @@ export const initialRunState: RunState = {
   superseded: [],
 };
 
-const NODE_STATUSES = new Set<unknown>(["loading", "success", "error"]);
+const NODE_STATUSES = new Set<unknown>([
+  "loading",
+  "success",
+  "error",
+  "skipped",
+]);
 const RUN_STATUSES = new Set<unknown>(["RUNNING", "SUCCESS", "FAILED"]);
 
 export const parseRunEvent = (raw: string): RunEvent | null => {
@@ -58,7 +71,8 @@ export const parseRunEvent = (raw: string): RunEvent | null => {
       executionId: event.executionId,
       nodeId: event.nodeId,
       status: event.status as NodeRunStatus,
-      error,
+      error: error && withoutStepPrefix(error),
+      ...(isBranch(event.branch) ? { branch: event.branch } : {}),
     };
   }
   if (event.type === "execution" && RUN_STATUSES.has(event.status)) {
@@ -104,7 +118,9 @@ export const applyRunEvent = (state: RunState, event: RunEvent): RunState => {
     const previous = current.nodes[event.nodeId];
     if (
       event.status === "loading" &&
-      (isFinished || previous?.status === "success")
+      (isFinished ||
+        previous?.status === "success" ||
+        previous?.status === "skipped")
     ) {
       return current;
     }
@@ -115,7 +131,11 @@ export const applyRunEvent = (state: RunState, event: RunEvent): RunState => {
       ...current,
       nodes: {
         ...current.nodes,
-        [event.nodeId]: { status: event.status, error: event.error },
+        [event.nodeId]: {
+          status: event.status,
+          error: event.error,
+          ...(event.branch ? { branch: event.branch } : {}),
+        },
       },
     };
   }

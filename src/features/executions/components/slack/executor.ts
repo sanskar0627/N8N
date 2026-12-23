@@ -21,7 +21,7 @@ type SlackData = {
   content?: string;
 };
 
-const LABEL = "Slack Node";
+const LABEL = "Slack step";
 
 export const slackExecutor: NodeExecutor<SlackData> = async ({
   data,
@@ -32,16 +32,18 @@ export const slackExecutor: NodeExecutor<SlackData> = async ({
 }) => {
   const { variableName, webhookUrl, content: template } = data;
   if (!template) {
-    throw new NonRetriableError(`${LABEL}: Content is required`);
+    throw new NonRetriableError(`${LABEL}: Add a message`);
   }
   if (!webhookUrl) {
-    throw new NonRetriableError(`${LABEL}: Webhook URL is required`);
+    throw new NonRetriableError(`${LABEL}: Add a credential`);
   }
   if (!isAllowedWebhookUrl(webhookUrl, CredentialType.SLACK)) {
-    throw new NonRetriableError(`${LABEL}: Webhook URL is invalid`);
+    throw new NonRetriableError(
+      `${LABEL}: The webhook URL in this credential is not valid`,
+    );
   }
   if (!variableName) {
-    throw new NonRetriableError(`${LABEL}: Variable name is required`);
+    throw new NonRetriableError(`${LABEL}: Add a variable name`);
   }
 
   const maxLength = WEBHOOK_MESSAGE_CONFIG.SLACK.contentMax;

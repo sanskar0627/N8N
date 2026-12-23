@@ -9,6 +9,9 @@ const TRIGGER_NODE_TYPES: NodeType[] = [
   NodeType.MANUAL_TRIGGER,
   NodeType.GOOGLE_FORM_TRIGGER,
   NodeType.STRIPE_TRIGGER,
+  NodeType.WEBHOOK_TRIGGER,
+  NodeType.SCHEDULE_TRIGGER,
+  NodeType.GITHUB_TRIGGER,
 ];
 
 interface TestNodeParams {
@@ -70,14 +73,15 @@ export async function executeNodeForTest(
     } else {
       return {
         success: false,
-        error: "Node not found. Please save the workflow first or try again.",
+        error: "Step not found. Save the workflow, then try again.",
       };
     }
 
     if (TRIGGER_NODE_TYPES.includes(resolvedType as NodeType)) {
       return {
         success: false,
-        error: "Trigger nodes cannot be tested individually",
+        error:
+          "Triggers can't be tested on their own. Run the workflow instead.",
       };
     }
 

@@ -24,6 +24,14 @@ const SECRET_HELP: Record<
     label: "Webhook URL",
     where: "In your Slack app's settings, open Incoming Webhooks.",
   },
+  TELEGRAM: {
+    label: "Bot token",
+    where: "In Telegram, message @BotFather, send /newbot and copy the token.",
+  },
+  RESEND: {
+    label: "API key",
+    where: "In Resend, open API Keys and create a key with sending access.",
+  },
 };
 
 export const getSecretHelp = (type: SupportedCredentialType) =>

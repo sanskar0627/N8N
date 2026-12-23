@@ -117,12 +117,13 @@ export const claimExecution = async (
 type Outcome = {
   context: WorkflowContext;
   warnings?: string[];
+  skipped?: string[];
   error?: unknown;
 };
 
 export const finishExecution = async (
   executionId: string,
-  { context, warnings, error }: Outcome,
+  { context, warnings, skipped, error }: Outcome,
 ): Promise<string | undefined> => {
   const message = error === undefined ? undefined : toUserErrorMessage(error);
   const data = {
@@ -139,7 +140,11 @@ export const finishExecution = async (
       where,
       data: {
         ...data,
-        output: toStoredOutput(context, warnings) as Prisma.InputJsonObject,
+        output: toStoredOutput(
+          context,
+          warnings,
+          skipped,
+        ) as Prisma.InputJsonObject,
       },
     });
   } catch (writeError) {

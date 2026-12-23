@@ -15,6 +15,7 @@ const serialize = (value: unknown) =>
 export const toStoredOutput = (
   context: WorkflowContext,
   warnings: string[] = [],
+  skipped: string[] = [],
 ): Record<string, unknown> => {
   const redacted = redactExecutionOutput(context) as Record<string, unknown>;
   const entries = Object.entries(redacted).map(([key, value]) => {
@@ -38,5 +39,6 @@ export const toStoredOutput = (
       entries.map(({ key, json }) => [key.toWellFormed(), JSON.parse(json)]),
     ),
     ...(warnings.length > 0 ? { _warnings: warnings } : {}),
+    ...(skipped.length > 0 ? { _skipped: skipped } : {}),
   };
 };

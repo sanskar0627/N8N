@@ -6,7 +6,10 @@ import {
 } from "@/features/executions/lib/template-variables";
 import type { WorkflowContext } from "@/features/executions/types";
 
-const readPath = (context: WorkflowContext, parts: string[]): unknown => {
+export const readPath = (
+  context: WorkflowContext,
+  parts: string[],
+): unknown => {
   let value: unknown = context;
   for (const part of parts) {
     if (
@@ -23,9 +26,18 @@ const readPath = (context: WorkflowContext, parts: string[]): unknown => {
   return value;
 };
 
+export const describeMissingValue = (
+  parts: string[],
+  skippedNames: readonly string[] = [],
+) =>
+  skippedNames.includes(parts[0])
+    ? `{{${formatVariablePath(parts)}}} was left blank because that step was skipped`
+    : `{{${formatVariablePath(parts)}}} has no value, so it was left blank`;
+
 export const findTemplateWarnings = (
   node: { type: string; data?: unknown },
   context: WorkflowContext,
+  skippedNames: readonly string[] = [],
 ): string[] => {
   const data = asRecord(node.data);
   const label =
@@ -41,7 +53,7 @@ export const findTemplateWarnings = (
         const value = readPath(context, parts);
         if (value === undefined && !optional) {
           warnings.add(
-            `${label}: {{${path}}} has no value, so it was left blank`,
+            `${label}: ${describeMissingValue(parts, skippedNames)}`,
           );
         } else if (
           printed &&

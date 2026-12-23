@@ -11,8 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useSuspenseExecution } from "../hooks/use-executions";
 import { formatExecutionDuration } from "../lib/format-execution";
+import { type StepResult, withoutStepPrefix } from "../lib/step-summary";
 import { ExecutionStatusBadge } from "./execution-status";
-import { getOutputPreview, splitOutputWarnings } from "./execution-view-utils";
+import {
+  getOutputPreview,
+  splitOutputWarnings,
+  splitSkippedSteps,
+} from "./execution-view-utils";
+import { StepResults } from "./step-results";
 
 const KEYBOARD_SCROLL = { tabIndex: 0 };
 
@@ -55,46 +61,96 @@ const CopyButton = ({ text }: { text: string }) => {
   );
 };
 
-const OutputCard = ({ output }: { output: unknown }) => {
-  const { warnings, value } = useMemo(
-    () => splitOutputWarnings(output),
-    [output],
+const VIEWS = { steps: "Step by step", raw: "Raw data" } as const;
+
+const OutputCard = ({
+  output,
+  steps,
+  error,
+  isWorkflowChanged,
+}: {
+  output: unknown;
+  steps: StepResult[];
+  error: string | null;
+  isWorkflowChanged: boolean;
+}) => {
+  const [view, setView] = useState<keyof typeof VIEWS>(
+    steps.length > 0 ? "steps" : "raw",
   );
+  const { warnings, value } = useMemo(() => {
+    const { warnings, value } = splitOutputWarnings(output);
+    return { warnings, value: splitSkippedSteps(value).value };
+  }, [output]);
   const text = useMemo(() => JSON.stringify(value, null, 2), [value]);
   const preview = getOutputPreview(text);
 
   return (
-    <Card className="gap-3 py-4 shadow-none">
-      <CardContent className="space-y-3 px-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">Output</h2>
-          <CopyButton text={text} />
+    <Card className="gap-0 overflow-hidden py-0 shadow-none">
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b px-4 py-2">
+        <h2 className="text-sm font-medium">What happened</h2>
+        {steps.length > 0 && (
+          <fieldset className="flex rounded-md border p-0.5">
+            <legend className="sr-only">Show the result as</legend>
+            {Object.entries(VIEWS).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                size="xs"
+                variant={view === key ? "secondary" : "ghost"}
+                aria-pressed={view === key}
+                onClick={() => setView(key as keyof typeof VIEWS)}
+              >
+                {label}
+              </Button>
+            ))}
+          </fieldset>
+        )}
+      </div>
+      {warnings.length > 0 && (
+        <div className="border-b bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          <h3 className="font-medium">Some values may be missing</h3>
+          <ul className="mt-1 max-h-40 space-y-0.5 overflow-auto">
+            {warnings.map((warning) => (
+              <li key={warning} className="break-words">
+                {warning}
+              </li>
+            ))}
+          </ul>
         </div>
-        {warnings.length > 0 && (
-          <div className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <h3 className="font-medium">Some values may be missing</h3>
-            <ul className="mt-1 max-h-40 space-y-0.5 overflow-auto">
-              {warnings.map((warning) => (
-                <li key={warning} className="break-words">
-                  {warning}
-                </li>
-              ))}
-            </ul>
+      )}
+      {view === "steps" ? (
+        <>
+          <StepResults
+            steps={steps}
+            output={value as Record<string, unknown>}
+            error={error}
+          />
+          {isWorkflowChanged && (
+            <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">
+              The workflow was changed after this run, so some steps may look
+              different now.
+            </p>
+          )}
+        </>
+      ) : (
+        <CardContent className="space-y-3 p-4">
+          <div className="flex justify-end">
+            <CopyButton text={text} />
           </div>
-        )}
-        <pre
-          {...KEYBOARD_SCROLL}
-          className="max-h-[32rem] overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          {preview.text}
-        </pre>
-        {preview.isTruncated && (
-          <p className="text-xs text-muted-foreground">
-            This output is large, so only the start is shown. Copy includes
-            everything.
-          </p>
-        )}
-      </CardContent>
+          <pre
+            {...KEYBOARD_SCROLL}
+            className="max-h-[32rem] overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            {preview.text}
+          </pre>
+          {preview.isTruncated && (
+            <p className="text-xs text-muted-foreground">
+              This output is large, so only the start is shown. Copy includes
+              everything.
+            </p>
+          )}
+        </CardContent>
+      )}
     </Card>
   );
 };
@@ -111,7 +167,7 @@ export const ExecutionView = ({ executionId }: { executionId: string }) => {
   return (
     <div className="space-y-4">
       <div>
-        <BackLink href="/executions">Executions</BackLink>
+        <BackLink href="/executions">Runs</BackLink>
         <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
             <h1 className="min-w-0 text-xl font-semibold tracking-tight break-words">
@@ -163,7 +219,9 @@ export const ExecutionView = ({ executionId }: { executionId: string }) => {
               <div className="min-w-0 space-y-1">
                 <h2 className="text-sm font-medium">This run failed</h2>
                 <p className="max-h-60 overflow-auto text-sm break-words whitespace-pre-wrap">
-                  {error || "No error message was recorded."}
+                  {error
+                    ? withoutStepPrefix(error)
+                    : "No error message was recorded."}
                 </p>
               </div>
             </div>
@@ -172,13 +230,18 @@ export const ExecutionView = ({ executionId }: { executionId: string }) => {
       )}
 
       {hasOutput ? (
-        <OutputCard output={output} />
+        <OutputCard
+          output={output}
+          steps={execution.steps}
+          error={error}
+          isWorkflowChanged={execution.isWorkflowChanged}
+        />
       ) : (
         status !== "FAILED" && (
           <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
             {status === "RUNNING"
-              ? "This run is still going. The output will appear here when it finishes."
-              : "This run finished without any output."}
+              ? "This run is still going. The result will appear here when it finishes."
+              : "This run finished without any data."}
           </p>
         )
       )}

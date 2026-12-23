@@ -1,6 +1,10 @@
 import Handlebars from "handlebars";
 import { NonRetriableError } from "inngest";
-import { separateClosingBrace } from "@/features/executions/lib/template-variables";
+import {
+  assertReasonableTemplate,
+  separateClosingBrace,
+  TemplateError,
+} from "@/features/executions/lib/template-variables";
 import type { WorkflowContext } from "@/features/executions/types";
 
 const MAX_CACHED_TEMPLATES = 500;
@@ -11,8 +15,6 @@ const MAX_RENDERED_LENGTH = 5_000_000;
 
 const templateEngine = Handlebars.create();
 const templateCache = new Map<string, ReturnType<typeof Handlebars.compile>>();
-
-class TemplateError extends Error {}
 
 const budget = { deadline: 0, length: 0 };
 
@@ -38,6 +40,61 @@ templateEngine.registerHelper("json", (value: unknown) => {
   return new Handlebars.SafeString(serialized);
 });
 
+const PRINT_HELPER = "__printValue";
+
+templateEngine.registerHelper(PRINT_HELPER, (value: unknown) => {
+  const printed = value === undefined || value === null ? "" : String(value);
+  spend(printed.length);
+  return printed;
+});
+
+const printValuesAsText = (program: hbs.AST.Program): hbs.AST.Program => {
+  const convert = (statement: hbs.AST.Statement): hbs.AST.Statement => {
+    if (statement.type === "BlockStatement") {
+      const block = statement as hbs.AST.BlockStatement;
+      return {
+        ...block,
+        program: block.program && printValuesAsText(block.program),
+        inverse: block.inverse && printValuesAsText(block.inverse),
+      } as hbs.AST.BlockStatement;
+    }
+
+    const mustache = statement as hbs.AST.MustacheStatement;
+    if (
+      mustache.type !== "MustacheStatement" ||
+      mustache.path.type !== "PathExpression"
+    ) {
+      return statement;
+    }
+
+    const isCall = mustache.params.length > 0 || Boolean(mustache.hash);
+    const value = isCall
+      ? {
+          type: "SubExpression",
+          path: mustache.path,
+          params: mustache.params,
+          hash: mustache.hash,
+          loc: mustache.loc,
+        }
+      : mustache.path;
+    return {
+      ...mustache,
+      path: {
+        type: "PathExpression",
+        data: false,
+        depth: 0,
+        parts: [PRINT_HELPER],
+        original: PRINT_HELPER,
+        loc: mustache.loc,
+      },
+      params: [value],
+      hash: undefined,
+    } as unknown as hbs.AST.MustacheStatement;
+  };
+
+  return { ...program, body: program.body.map(convert) };
+};
+
 const builtInEach = templateEngine.helpers.each;
 templateEngine.registerHelper("each", function (this: unknown, ...args) {
   const options = args.at(-1) as Handlebars.HelperOptions;
@@ -58,9 +115,10 @@ const getCompiledTemplate = (template: string) => {
     return cached;
   }
 
-  const compiled = templateEngine.compile(separateClosingBrace(template), {
-    noEscape: true,
-  });
+  const compiled = templateEngine.compile(
+    printValuesAsText(templateEngine.parse(separateClosingBrace(template))),
+    { noEscape: true },
+  );
   if (template.length > MAX_CACHED_TEMPLATE_LENGTH) {
     return compiled;
   }
@@ -109,6 +167,7 @@ export const resolveTemplate = (
     if (template.length > MAX_TEMPLATE_LENGTH) {
       throw new TemplateError("it is too long");
     }
+    assertReasonableTemplate(template);
 
     budget.deadline = Date.now() + MAX_RENDER_MS;
     budget.length = 0;

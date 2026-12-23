@@ -50,16 +50,13 @@ export const findInvalidNodeCredentialRef = (
   for (const ref of refs) {
     const credential = byId.get(ref.credentialId);
     if (!credential) {
-      return "Selected credential was not found";
+      return "The credential used by a step was deleted. Pick another one.";
     }
 
     if (credential.type !== getCredentialTypeForNode(ref.nodeType)) {
-      return "Credential type does not match this node";
+      return "This credential is for a different service. Pick another one.";
     }
   }
 
   return null;
 };
-
-export const collectAiCredentialRefs = collectNodeCredentialRefs;
-export const findInvalidAiCredentialRef = findInvalidNodeCredentialRef;

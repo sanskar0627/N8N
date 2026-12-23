@@ -83,7 +83,7 @@ export const readLimitedResponseBody = async (response: ReadableResponse) => {
     : await readLimitedBytes(response.body, MAX_HTTP_RESPONSE_BYTES);
   if (exceeded) {
     throw new NonRetriableError(
-      "HTTP Request node: Response body is too large. The limit is 1 MB.",
+      "HTTP Request step: The answer is too large. The limit is 1 MB.",
     );
   }
   if (bytes.byteLength === 0) {
@@ -100,7 +100,7 @@ export const readLimitedResponseBody = async (response: ReadableResponse) => {
     return JSON.parse(text);
   } catch (error) {
     throw new NonRetriableError(
-      "HTTP Request node: Response body is not valid JSON.",
+      "HTTP Request step: The answer says it is JSON but isn't valid.",
       { cause: error },
     );
   }

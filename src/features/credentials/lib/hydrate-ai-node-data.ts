@@ -4,6 +4,8 @@ import prisma from "@/lib/db";
 import {
   getCredentialTypeForNode,
   isCredentialNodeType,
+  isServiceNodeType,
+  SERVICE_NODE_SECRET_FIELDS,
   WEBHOOK_NODE_CREDENTIAL_TYPES,
 } from "../config";
 import { readCredentialValue } from "./credential-value";
@@ -27,7 +29,9 @@ const secretFieldForNode = (nodeType: NodeType) => {
     return "webhookUrl";
   }
 
-  return "apiKey";
+  return isServiceNodeType(nodeType)
+    ? SERVICE_NODE_SECRET_FIELDS[nodeType]
+    : "apiKey";
 };
 
 export const hydrateNodeData = async (
@@ -68,7 +72,7 @@ export const hydrateNodeData = async (
 
   if (!credential) {
     throw new NonRetriableError(
-      "Credential not found or incompatible with this node",
+      "The credential for this step was deleted. Open the step and pick another one.",
     );
   }
 
@@ -77,7 +81,9 @@ export const hydrateNodeData = async (
     isWebhookCredentialType(credentialType) &&
     !isAllowedWebhookUrl(value, credentialType)
   ) {
-    throw new NonRetriableError("Credential webhook URL is invalid");
+    throw new NonRetriableError(
+      "The webhook URL in this credential is not valid. Update the credential.",
+    );
   }
 
   return {
@@ -85,5 +91,3 @@ export const hydrateNodeData = async (
     [secretField]: value,
   };
 };
-
-export const hydrateAiNodeData = hydrateNodeData;

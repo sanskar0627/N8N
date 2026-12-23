@@ -15,6 +15,7 @@ import {
   refineStep,
   type StepDialogProps,
 } from "@/features/editor/lib/step-form";
+import { hasStoredSecret } from "@/features/workflows/lib/stored-secret";
 import { WEBHOOK_MESSAGE_CONFIG, type WebhookMessageNodeType } from "./config";
 import {
   type WebhookMessageData,
@@ -32,12 +33,12 @@ export const WebhookMessageDialog = ({
   const nodeType = node.type as WebhookMessageNodeType;
   const config = WEBHOOK_MESSAGE_CONFIG[nodeType];
   const data = node.data as Partial<WebhookMessageData>;
-  const hasStoredSecret = Boolean(data.content && !data.credentialId);
+  const usesStoredSecret = hasStoredSecret(node.data) && !data.credentialId;
 
   const schema = webhookMessageFormSchema(nodeType);
   const form = useForm<WebhookMessageFormValues>({
     resolver: zodResolver(
-      (hasStoredSecret
+      (usesStoredSecret
         ? schema.extend({ credentialId: z.string() })
         : schema
       ).superRefine(refineStep(takenNames, ["content", "username"])),
@@ -66,7 +67,7 @@ export const WebhookMessageDialog = ({
           form={form as unknown as CredentialForm}
           label={config.credentialLabel}
           type={getCredentialTypeForNode(nodeType)}
-          hasStoredSecret={hasStoredSecret}
+          hasStoredSecret={usesStoredSecret}
         />
         <details className="text-sm text-muted-foreground">
           <summary className="w-fit cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">

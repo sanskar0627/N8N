@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
 import { redactExecutionOutput } from "@/features/executions/lib/redact-execution-output";
+import { getStepResults } from "@/features/executions/lib/step-results";
 import { EXECUTION_STATUS_FILTERS } from "@/features/executions/params";
 import prisma from "@/lib/db";
 import { containsText, listInput } from "@/lib/list-input";
@@ -43,13 +44,36 @@ export const executionsRouter = createTRPCRouter({
       if (!execution) {
         throw new TRPCError({
           code: "NOT_FOUND",
-          message: "Execution not found",
+          message: "Run not found",
         });
       }
+
+      const graph =
+        execution.status === "RUNNING"
+          ? null
+          : await prisma.workflow.findUnique({
+              where: { id: execution.workflowId },
+              select: {
+                updatedAt: true,
+                nodes: { select: { id: true, type: true, data: true } },
+                connection: { select: { fromNodeId: true, toNodeId: true } },
+              },
+            });
+      const isWorkflowChanged = graph
+        ? graph.updatedAt > execution.startedAt
+        : false;
 
       return {
         ...execution,
         output: redactExecutionOutput(execution.output),
+        isWorkflowChanged,
+        steps: graph
+          ? getStepResults(graph.nodes, graph.connection, {
+              status: execution.status,
+              output: execution.output,
+              isWorkflowChanged,
+            })
+          : [],
         errorStack: null as string | null,
       };
     }),

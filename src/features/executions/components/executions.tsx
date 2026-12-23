@@ -120,7 +120,7 @@ export const ExecutionsList = () => {
             <ExecutionsLoading />
           ) : isFiltered ? (
             <NoResultsView
-              title="No executions match these filters"
+              title="No runs match these filters"
               clearLabel="Clear filters"
               onClear={() => setParams(NO_FILTERS)}
             />
@@ -135,8 +135,8 @@ export const ExecutionsList = () => {
 
 export const ExecutionsHeader = () => (
   <EntityHeader
-    title="Executions"
-    description="Review recent workflow runs, errors, and outputs"
+    title="Runs"
+    description="See what each workflow did, and what went wrong"
   />
 );
 
@@ -149,7 +149,7 @@ export const ExecutionsPagination = () => {
       disabled={isStale}
       totalPages={data.totalPages}
       totalCount={data.totalCount}
-      noun="execution"
+      noun="run"
       page={data.page}
       onPageChange={(page) => setParams({ page }, { history: "push" })}
     />
@@ -157,7 +157,7 @@ export const ExecutionsPagination = () => {
 };
 
 export const ExecutionsLoading = () => (
-  <EntityListSkeleton label="Loading executions" />
+  <EntityListSkeleton label="Loading runs" />
 );
 
 export const ExecutionsEmpty = () => {
@@ -167,9 +167,9 @@ export const ExecutionsEmpty = () => {
     <EmptyView
       onNew={() => router.push("/workflows")}
       icon={<HistoryIcon className="size-6" />}
-      title="No executions yet"
-      actionLabel="Go to workflows"
-      message="Run a workflow and its status, duration, and output will show up here."
+      title="No runs yet"
+      actionLabel="Pick a workflow to run"
+      message="Each time a workflow runs, you can see here what every step did."
     />
   );
 };

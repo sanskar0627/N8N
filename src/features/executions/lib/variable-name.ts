@@ -19,6 +19,9 @@ type NodeWithData = {
 const TRIGGER_VARIABLE_NAMES: Record<string, string> = {
   [NodeType.GOOGLE_FORM_TRIGGER]: "googleForm",
   [NodeType.STRIPE_TRIGGER]: "stripe",
+  [NodeType.WEBHOOK_TRIGGER]: "webhook",
+  [NodeType.SCHEDULE_TRIGGER]: "schedule",
+  [NodeType.GITHUB_TRIGGER]: "github",
 };
 
 export const getTriggerVariableName = (type: string | null | undefined) =>
