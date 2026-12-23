@@ -3,11 +3,11 @@ import { BrandMark } from "@/components/brand-mark";
 
 export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center bg-[var(--canvas)] p-6 md:p-10">
+    <main className="flex min-h-svh flex-col items-center justify-center bg-canvas p-4 py-8 sm:p-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Link
-          href="/"
-          className="flex items-center justify-center gap-2.5 self-center"
+          href="/login"
+          className="flex items-center justify-center gap-2.5 self-center rounded-md"
         >
           <BrandMark className="size-8" />
           <span className="text-lg font-semibold tracking-tight text-foreground">
@@ -16,6 +16,6 @@ export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
         </Link>
         {children}
       </div>
-    </div>
+    </main>
   );
 };

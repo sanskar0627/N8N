@@ -1,54 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PAGINATION } from "@/config/constants";
 
-interface UseEntitySearchProps<T extends {
-  search: string;
-  page: number;
-}> {
-  params: T;
-  setParams: (params: T) => void;
+interface UseEntitySearchProps {
+  params: { search: string };
+  setParams: (params: { search: string; page: number }) => unknown;
   debounceMs?: number;
 }
 
-export function useEntitySearch<T extends {
-  search: string;
-  page: number;
-}>({
+export function useEntitySearch({
   params,
   setParams,
-  debounceMs = 500
-}: UseEntitySearchProps<T>) {
-  const [localSearch, setLocalSearch] = useState(params.search);
+  debounceMs = 300,
+}: UseEntitySearchProps) {
+  const [value, setValue] = useState(params.search);
+  const committed = useRef(params.search);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    if (localSearch === "" && params.search !== "") {
-      setParams({
-        ...params,
-        search: "",
-        page: PAGINATION.DEFAULT_PAGE,
-      });
+    if (params.search === committed.current) return;
+    clearTimeout(timer.current);
+    committed.current = params.search;
+    setValue(params.search);
+  }, [params.search]);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const commit = (search: string) => {
+    if (search === committed.current) return;
+    committed.current = search;
+    setParams({ search, page: PAGINATION.DEFAULT_PAGE });
+  };
+
+  const onSearchChange = (next: string) => {
+    setValue(next);
+    clearTimeout(timer.current);
+
+    const search = next.trim();
+    if (search === "") {
+      commit("");
       return;
     }
 
-    const timer = setTimeout(() => {
-      if (localSearch !== params.search) {
-        setParams({
-          ...params,
-          search: localSearch,
-          page: PAGINATION.DEFAULT_PAGE,
-        })
-      }
-    }, debounceMs);
-
-    return () => clearTimeout(timer);
-  }, [localSearch, params, setParams, debounceMs]);
-
-  useEffect(() => {
-    setLocalSearch(params.search)
-  }, [params.search]);
-
-  return {
-    searchValue: localSearch,
-    onSearchChange: setLocalSearch,
+    timer.current = setTimeout(() => commit(search), debounceMs);
   };
-};
+
+  return { searchValue: value, onSearchChange };
+}

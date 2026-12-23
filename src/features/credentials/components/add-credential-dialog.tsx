@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -9,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import type { PublicCredential } from "@/features/credentials/types";
 import type { CredentialType } from "@/generated/prisma/enums";
+import { useCredentialsByType } from "../hooks/use-credentials";
 import { CredentialForm } from "./credential-form";
 
 interface AddCredentialDialogProps {
@@ -23,24 +25,39 @@ export const AddCredentialDialog = ({
   onOpenChange,
   type,
   onCreated,
-}: AddCredentialDialogProps) => (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-      <DialogHeader>
-        <DialogTitle>Add credential</DialogTitle>
-        <DialogDescription>
-          Create a reusable credential without leaving the workflow editor.
-        </DialogDescription>
-      </DialogHeader>
-      <CredentialForm
-        compact
-        defaultType={type}
-        onCancel={() => onOpenChange(false)}
-        onSuccess={(credential) => {
-          onCreated(credential);
-          onOpenChange(false);
-        }}
-      />
-    </DialogContent>
-  </Dialog>
-);
+}: AddCredentialDialogProps) => {
+  const [created, setCreated] = useState<PublicCredential | null>(null);
+  const { data: options } = useCredentialsByType(type, open);
+  const isSelectable =
+    created !== null &&
+    (!options || options.some((option) => option.id === created.id));
+
+  useEffect(() => {
+    if (!created || !isSelectable) return;
+    const selectOnceListed = setTimeout(() => {
+      setCreated(null);
+      onCreated(created);
+      onOpenChange(false);
+    });
+    return () => clearTimeout(selectOnceListed);
+  }, [created, isSelectable, onCreated, onOpenChange]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Add credential</DialogTitle>
+          <DialogDescription>
+            Save it once and reuse it in any workflow.
+          </DialogDescription>
+        </DialogHeader>
+        <CredentialForm
+          compact
+          defaultType={type}
+          onCancel={() => onOpenChange(false)}
+          onSuccess={setCreated}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+};

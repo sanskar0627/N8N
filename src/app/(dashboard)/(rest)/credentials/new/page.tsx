@@ -1,21 +1,32 @@
+import type { Metadata } from "next";
+import { BackLink } from "@/components/back-link";
+import { DetailPage } from "@/components/detail-page";
+import { Card, CardContent } from "@/components/ui/card";
+import { requireSession } from "@/features/auth/server/session";
 import { CredentialForm } from "@/features/credentials/components/credential-form";
-import { requireAuth } from "@/lib/auth-utils";
+
+export const metadata: Metadata = { title: "New credential" };
 
 const Page = async () => {
-  await requireAuth();
+  await requireSession("/credentials/new");
 
   return (
-    <main className="h-full p-4 md:px-10 md:py-6">
-      <div className="mx-auto flex w-full max-w-screen-md flex-col gap-8">
-        <div>
-          <h1 className="text-xl font-semibold">New credential</h1>
-          <p className="text-sm text-muted-foreground">
-            Add a reusable provider key for your workflow nodes.
-          </p>
-        </div>
-        <CredentialForm />
+    <DetailPage>
+      <div>
+        <BackLink href="/credentials">Credentials</BackLink>
+        <h1 className="mt-2 text-xl font-semibold tracking-tight">
+          New credential
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Save a key or webhook URL to reuse in your workflow nodes
+        </p>
       </div>
-    </main>
+      <Card className="shadow-none">
+        <CardContent>
+          <CredentialForm />
+        </CardContent>
+      </Card>
+    </DetailPage>
   );
 };
 

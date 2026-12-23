@@ -1,23 +1,26 @@
+import type { Metadata } from "next";
 import type { SearchParams } from "nuqs/server";
-import { Suspense } from "react";
-import { ErrorBoundary } from "react-error-boundary";
+import { QueryBoundary, QuietBoundary } from "@/components/query-boundary";
+import { pathWithSearch } from "@/features/auth/lib/return-path";
+import { requireSession } from "@/features/auth/server/session";
 import {
   ExecutionsContainer,
-  ExecutionsError,
   ExecutionsList,
   ExecutionsLoading,
+  ExecutionsPagination,
 } from "@/features/executions/components/executions";
 import { executionsParamsLoader } from "@/features/executions/server/params-loader";
 import { prefetchExecutions } from "@/features/executions/server/prefetch";
-import { requireAuth } from "@/lib/auth-utils";
 import { HydrateClient } from "@/trpc/server";
+
+export const metadata: Metadata = { title: "Executions" };
 
 interface PageProps {
   searchParams: Promise<SearchParams>;
 }
 
 const Page = async ({ searchParams }: PageProps) => {
-  await requireAuth();
+  await requireSession(pathWithSearch("/executions", await searchParams));
   const params = await executionsParamsLoader(searchParams);
   prefetchExecutions({
     page: params.page,
@@ -28,15 +31,22 @@ const Page = async ({ searchParams }: PageProps) => {
   });
 
   return (
-    <ExecutionsContainer>
-      <HydrateClient>
-        <ErrorBoundary fallback={<ExecutionsError />}>
-          <Suspense fallback={<ExecutionsLoading />}>
-            <ExecutionsList />
-          </Suspense>
-        </ErrorBoundary>
-      </HydrateClient>
-    </ExecutionsContainer>
+    <HydrateClient>
+      <ExecutionsContainer
+        pagination={
+          <QuietBoundary>
+            <ExecutionsPagination />
+          </QuietBoundary>
+        }
+      >
+        <QueryBoundary
+          loading={<ExecutionsLoading />}
+          errorMessage="Couldn't load your executions"
+        >
+          <ExecutionsList />
+        </QueryBoundary>
+      </ExecutionsContainer>
+    </HydrateClient>
   );
 };
 

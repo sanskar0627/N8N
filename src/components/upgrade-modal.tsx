@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { FREE_WORKFLOW_LIMIT } from "@/config/constants";
 import { useBillingCheckout } from "@/features/subscriptions/hooks/use-billing";
 
 interface UpgradeModalProps {
@@ -26,12 +27,13 @@ export const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
         <AlertDialogHeader>
           <AlertDialogTitle>Upgrade to Pro</AlertDialogTitle>
           <AlertDialogDescription>
-            Free accounts can keep a few workflows. Upgrade to Pro in the Polar
-            sandbox to create more.
+            The free plan includes {FREE_WORKFLOW_LIMIT} workflows. Upgrade to
+            create more, or delete one you no longer need. Checkout runs in test
+            mode, so you won't be charged.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>Not now</AlertDialogCancel>
           <AlertDialogAction
             disabled={billingCheckout.isPending}
             onClick={(event) => {
@@ -39,7 +41,9 @@ export const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
               billingCheckout.mutate();
             }}
           >
-            {billingCheckout.isPending ? "Opening checkout..." : "Upgrade Now"}
+            {billingCheckout.isPending
+              ? "Opening checkout..."
+              : "Upgrade to Pro"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { Provider } from "jotai"
-import { TRPCReactProvider } from "@/trpc/client"
+import { Provider } from "jotai";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { Toaster } from "sonner";
-import { SoftwareApplicationJsonLd, WebSiteJsonLd } from "@/components/seo/json-ld";
+import { AppToaster } from "@/components/app-toaster";
+import { TRPCReactProvider } from "@/trpc/client";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -78,13 +77,6 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  alternates: {
-    canonical: SITE_URL,
-  },
-  icons: {
-    icon: "/logo/logo.png",
-    apple: "/logo/logo.png",
-  },
 };
 
 export default function RootLayout({
@@ -93,20 +85,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className="antialiased">
         <TRPCReactProvider>
-            <NuqsAdapter>
-              <Provider>
-                {children}
-                <Toaster />
-              </Provider>
-            </NuqsAdapter>
-          </TRPCReactProvider>
-              <SoftwareApplicationJsonLd />
-        <WebSiteJsonLd />
+          <NuqsAdapter>
+            <Provider>
+              {children}
+              <AppToaster />
+            </Provider>
+          </NuqsAdapter>
+        </TRPCReactProvider>
       </body>
     </html>
   );

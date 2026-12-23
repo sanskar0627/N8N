@@ -1,190 +1,187 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
-import {
-  CheckCircle2Icon,
-  ClockIcon,
-  Loader2Icon,
-  XCircleIcon,
-} from "lucide-react";
+import { AlertTriangleIcon, CheckIcon, CopyIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import type React from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { BackLink } from "@/components/back-link";
+import { LocalDateTime, RelativeTime } from "@/components/relative-time";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import type { ExecutionStatus } from "@/generated/prisma/enums";
+import { Card, CardContent } from "@/components/ui/card";
 import { useSuspenseExecution } from "../hooks/use-executions";
-import {
-  formatExecutionDuration,
-  formatExecutionStatus,
-} from "../lib/format-execution";
+import { formatExecutionDuration } from "../lib/format-execution";
+import { ExecutionStatusBadge } from "./execution-status";
+import { getOutputPreview, splitOutputWarnings } from "./execution-view-utils";
 
-const getStatusIcon = (status: ExecutionStatus) => {
-  switch (status) {
-    case "SUCCESS":
-      return <CheckCircle2Icon className="size-5 text-green-600" />;
-    case "FAILED":
-      return <XCircleIcon className="size-5 text-red-600" />;
-    case "RUNNING":
-      return <Loader2Icon className="size-5 animate-spin text-blue-600" />;
-    default:
-      return <ClockIcon className="size-5 text-muted-foreground" />;
-  }
+const KEYBOARD_SCROLL = { tabIndex: 0 };
+
+const Fact = ({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) => (
+  <div className="min-w-0">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 text-sm">{children}</dd>
+  </div>
+);
+
+const CopyButton = ({ text }: { text: string }) => {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      toast.error("Couldn't copy. Select the text and copy it instead.");
+    }
+  };
+
+  return (
+    <Button variant="outline" size="sm" onClick={copy}>
+      {copied ? <CheckIcon /> : <CopyIcon />}
+      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+    </Button>
+  );
+};
+
+const OutputCard = ({ output }: { output: unknown }) => {
+  const { warnings, value } = useMemo(
+    () => splitOutputWarnings(output),
+    [output],
+  );
+  const text = useMemo(() => JSON.stringify(value, null, 2), [value]);
+  const preview = getOutputPreview(text);
+
+  return (
+    <Card className="gap-3 py-4 shadow-none">
+      <CardContent className="space-y-3 px-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-medium">Output</h2>
+          <CopyButton text={text} />
+        </div>
+        {warnings.length > 0 && (
+          <div className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <h3 className="font-medium">Some values may be missing</h3>
+            <ul className="mt-1 max-h-40 space-y-0.5 overflow-auto">
+              {warnings.map((warning) => (
+                <li key={warning} className="break-words">
+                  {warning}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <pre
+          {...KEYBOARD_SCROLL}
+          className="max-h-[32rem] overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          {preview.text}
+        </pre>
+        {preview.isTruncated && (
+          <p className="text-xs text-muted-foreground">
+            This output is large, so only the start is shown. Copy includes
+            everything.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
 };
 
 export const ExecutionView = ({ executionId }: { executionId: string }) => {
   const { data: execution } = useSuspenseExecution(executionId);
-  const [showStackTrace, setShowStackTrace] = useState(false);
+  const { workflow, status, error, output } = execution;
   const duration = formatExecutionDuration(
     execution.startedAt,
     execution.completedAt,
   );
+  const hasOutput = output !== null && output !== undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div>
-        <Link
-          href="/executions"
-          prefetch
-          className="text-sm text-muted-foreground hover:text-foreground"
-        >
-          Back to executions
-        </Link>
-        <h1 className="mt-2 text-xl font-semibold">
-          {formatExecutionStatus(execution.status)}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Run of {execution.workflow.name}
-        </p>
+        <BackLink href="/executions">Executions</BackLink>
+        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="min-w-0 text-xl font-semibold tracking-tight break-words">
+              {workflow.name}
+            </h1>
+            <span aria-live="polite">
+              <ExecutionStatusBadge status={status} />
+            </span>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/executions?workflowId=${workflow.id}`}>
+                All runs
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/workflows/${workflow.id}`}>Open workflow</Link>
+            </Button>
+          </div>
+        </div>
       </div>
 
-      <Card className="shadow-none">
-        <CardHeader>
-          <div className="flex items-center gap-3">
-            {getStatusIcon(execution.status)}
-            <div>
-              <CardTitle>{formatExecutionStatus(execution.status)}</CardTitle>
-              <CardDescription>
-                Started{" "}
-                {formatDistanceToNow(execution.startedAt, { addSuffix: true })}
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">
-                Workflow
-              </p>
-              <Link
-                href={`/workflows/${execution.workflow.id}`}
-                className="text-sm text-primary hover:underline"
-                prefetch
-              >
-                {execution.workflow.name}
-              </Link>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">
-                Status
-              </p>
-              <p className="text-sm">
-                {formatExecutionStatus(execution.status)}
-              </p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">
-                Started
-              </p>
-              <p className="text-sm">
-                {formatDistanceToNow(execution.startedAt, { addSuffix: true })}
-              </p>
-            </div>
-            {execution.completedAt ? (
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">
-                  Completed
-                </p>
-                <p className="text-sm">
-                  {formatDistanceToNow(execution.completedAt, {
-                    addSuffix: true,
-                  })}
-                </p>
-              </div>
-            ) : null}
-            {duration ? (
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">
-                  Duration
-                </p>
-                <p className="text-sm">{duration}</p>
-              </div>
-            ) : null}
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-muted-foreground">
-                Event ID
-              </p>
-              <p className="break-all font-mono text-xs text-muted-foreground">
-                {execution.inngestEventId}
-              </p>
-            </div>
-          </div>
-
-          {execution.error ? (
-            <div className="space-y-3 rounded-md bg-red-50 p-4 dark:bg-red-950/40">
-              <div>
-                <p className="mb-2 text-sm font-medium text-red-900 dark:text-red-100">
-                  Error
-                </p>
-                <p className="font-mono text-sm break-words text-red-800 dark:text-red-200">
-                  {execution.error}
-                </p>
-              </div>
-              {execution.errorStack ? (
-                <Collapsible
-                  open={showStackTrace}
-                  onOpenChange={setShowStackTrace}
-                >
-                  <CollapsibleTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-red-900 hover:bg-red-100 dark:text-red-100 dark:hover:bg-red-900/40"
-                    >
-                      {showStackTrace ? "Hide stack trace" : "Show stack trace"}
-                    </Button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <pre className="mt-2 max-h-80 overflow-auto rounded bg-red-100 p-2 font-mono text-xs text-red-800 dark:bg-red-900/50 dark:text-red-100">
-                      {execution.errorStack}
-                    </pre>
-                  </CollapsibleContent>
-                </Collapsible>
-              ) : null}
-            </div>
-          ) : null}
-
-          {execution.output ? (
-            <div className="rounded-md bg-muted p-4">
-              <p className="mb-2 text-sm font-medium">Output</p>
-              <pre className="max-h-96 overflow-auto font-mono text-xs">
-                {JSON.stringify(execution.output, null, 2)}
-              </pre>
-            </div>
-          ) : null}
+      <Card className="py-4 shadow-none">
+        <CardContent className="px-4">
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Fact label="Started">
+              <LocalDateTime value={execution.startedAt} />
+              <span className="block text-xs text-muted-foreground">
+                <RelativeTime value={execution.startedAt} />
+              </span>
+            </Fact>
+            <Fact label="Finished">
+              {execution.completedAt ? (
+                <LocalDateTime value={execution.completedAt} />
+              ) : (
+                "Not yet"
+              )}
+            </Fact>
+            <Fact label="Duration">{duration ?? "–"}</Fact>
+          </dl>
         </CardContent>
       </Card>
+
+      {(status === "FAILED" || error) && (
+        <Card className="border-red-200 bg-red-50 py-4 shadow-none">
+          <CardContent className="space-y-3 px-4 text-red-900">
+            <div className="flex gap-2.5">
+              <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
+              <div className="min-w-0 space-y-1">
+                <h2 className="text-sm font-medium">This run failed</h2>
+                <p className="max-h-60 overflow-auto text-sm break-words whitespace-pre-wrap">
+                  {error || "No error message was recorded."}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {hasOutput ? (
+        <OutputCard output={output} />
+      ) : (
+        status !== "FAILED" && (
+          <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+            {status === "RUNNING"
+              ? "This run is still going. The output will appear here when it finishes."
+              : "This run finished without any output."}
+          </p>
+        )
+      )}
     </div>
   );
 };

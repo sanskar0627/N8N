@@ -1,6 +1,7 @@
 "use client";
 
-import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
+import { Card, CardContent } from "@/components/ui/card";
 import { CREDENTIAL_CONFIG } from "../config";
 import { useSuspenseCredential } from "../hooks/use-credentials";
 import { CredentialForm } from "./credential-form";
@@ -8,22 +9,24 @@ import { CredentialForm } from "./credential-form";
 export const CredentialView = ({ credentialId }: { credentialId: string }) => {
   const { data: credential } = useSuspenseCredential(credentialId);
 
-  if (!credential) {
-    notFound();
-  }
-
   const config = CREDENTIAL_CONFIG[credential.type];
 
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">{credential.name}</h1>
+        <BackLink href="/credentials">Credentials</BackLink>
+        <h1 className="mt-2 text-xl font-semibold tracking-tight break-words">
+          {credential.name}
+        </h1>
         <p className="text-sm text-muted-foreground">
-          Update this {config.label} credential. The secret value stays
-          write-only.
+          {config.label} credential
         </p>
       </div>
-      <CredentialForm initialData={credential} />
+      <Card className="shadow-none">
+        <CardContent>
+          <CredentialForm initialData={credential} />
+        </CardContent>
+      </Card>
     </>
   );
 };

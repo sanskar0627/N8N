@@ -1,0 +1,62 @@
+"use client";
+
+import { formatDistanceToNow } from "date-fns";
+import { useSyncExternalStore } from "react";
+
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setInterval> | undefined;
+let tick = 0;
+
+const subscribeToMinute = (listener: () => void) => {
+  listeners.add(listener);
+  timer ??= setInterval(() => {
+    tick += 1;
+    for (const notify of listeners) notify();
+  }, 60_000);
+
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      clearInterval(timer);
+      timer = undefined;
+    }
+  };
+};
+
+const noSubscription = () => () => {};
+
+const useLocalDateTime = (value: Date | string) =>
+  useSyncExternalStore(
+    noSubscription,
+    () =>
+      new Date(value).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    () => "",
+  );
+
+export const RelativeTime = ({ value }: { value: Date | string }) => {
+  useSyncExternalStore(
+    subscribeToMinute,
+    () => tick,
+    () => 0,
+  );
+  const date = new Date(value);
+
+  return (
+    <time
+      dateTime={date.toISOString()}
+      title={useLocalDateTime(value) || undefined}
+      suppressHydrationWarning
+    >
+      {formatDistanceToNow(date, { addSuffix: true })}
+    </time>
+  );
+};
+
+export const LocalDateTime = ({ value }: { value: Date | string }) => (
+  <time dateTime={new Date(value).toISOString()}>
+    {useLocalDateTime(value) || "\u00a0"}
+  </time>
+);

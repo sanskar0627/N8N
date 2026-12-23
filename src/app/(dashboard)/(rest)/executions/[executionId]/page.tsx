@@ -1,38 +1,41 @@
-import { Suspense } from "react";
-import { ErrorBoundary } from "react-error-boundary";
+import { TRPCError } from "@trpc/server";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { DetailPage, DetailSkeleton } from "@/components/detail-page";
+import { QueryBoundary } from "@/components/query-boundary";
+import { requireSession } from "@/features/auth/server/session";
 import { ExecutionView } from "@/features/executions/components/execution";
-import {
-  ExecutionsError,
-  ExecutionsLoading,
-} from "@/features/executions/components/executions";
-import { prefetchExecution } from "@/features/executions/server/prefetch";
-import { requireAuth } from "@/lib/auth-utils";
-import { HydrateClient } from "@/trpc/server";
+import { getQueryClient, HydrateClient, trpc } from "@/trpc/server";
+
+export const metadata: Metadata = { title: "Execution details" };
 
 interface PageProps {
-  params: Promise<{
-    executionId: string;
-  }>;
+  params: Promise<{ executionId: string }>;
 }
 
 const Page = async ({ params }: PageProps) => {
-  await requireAuth();
-
   const { executionId } = await params;
-  prefetchExecution(executionId);
+  await requireSession(`/executions/${executionId}`);
+
+  try {
+    await getQueryClient().fetchQuery(
+      trpc.executions.getOne.queryOptions({ id: executionId }),
+    );
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
+  }
 
   return (
-    <main className="h-full p-4 md:px-10 md:py-6">
-      <div className="mx-auto flex h-full w-full max-w-screen-md flex-col gap-8">
-        <HydrateClient>
-          <ErrorBoundary fallback={<ExecutionsError />}>
-            <Suspense fallback={<ExecutionsLoading />}>
-              <ExecutionView executionId={executionId} />
-            </Suspense>
-          </ErrorBoundary>
-        </HydrateClient>
-      </div>
-    </main>
+    <DetailPage>
+      <HydrateClient>
+        <QueryBoundary
+          loading={<DetailSkeleton label="Loading execution" />}
+          errorMessage="Couldn't load this execution"
+        >
+          <ExecutionView executionId={executionId} />
+        </QueryBoundary>
+      </HydrateClient>
+    </DetailPage>
   );
 };
 

@@ -1,10 +1,6 @@
-import {
-  parseAsInteger,
-  parseAsString,
-  parseAsStringLiteral,
-} from "nuqs/server";
-import { PAGINATION } from "@/config/constants";
+import { parseAsString, parseAsStringLiteral } from "nuqs/server";
 import { ExecutionStatus } from "@/generated/prisma/enums";
+import { listParams } from "@/hooks/list-params";
 
 export const EXECUTION_STATUS_FILTERS = [
   ExecutionStatus.RUNNING,
@@ -13,13 +9,7 @@ export const EXECUTION_STATUS_FILTERS = [
 ] as const;
 
 export const executionsParams = {
-  page: parseAsInteger
-    .withDefault(PAGINATION.DEFAULT_PAGE)
-    .withOptions({ clearOnDefault: true }),
-  pageSize: parseAsInteger
-    .withDefault(PAGINATION.DEFAULT_PAGE_SIZE)
-    .withOptions({ clearOnDefault: true }),
-  search: parseAsString.withDefault("").withOptions({ clearOnDefault: true }),
+  ...listParams,
   workflowId: parseAsString
     .withDefault("")
     .withOptions({ clearOnDefault: true }),

@@ -1,24 +1,37 @@
-import { LoginForm } from "@/features/auth/components/login-form";
-import { requireUnAuth } from "@/lib/auth-utils";
 import type { Metadata } from "next";
+import { LoginForm } from "@/features/auth/components/login-form";
+import { getSafeReturnPath } from "@/features/auth/lib/return-path";
+import { redirectIfSignedIn } from "@/features/auth/server/session";
+import { getSocialProviders } from "@/features/auth/server/social-providers";
 
 export const metadata: Metadata = {
-  title: "Log In",
+  title: "Log in",
   description:
     "Sign in to M9M to build and manage your automated workflows. Connect AI models, APIs, and services visually.",
   alternates: {
     canonical: "/login",
   },
   openGraph: {
-    title: "Log In | M9M",
+    title: "Log in | M9M",
     description: "Sign in to your M9M workflow automation dashboard.",
     url: "/login",
   },
 };
 
-const Page = async () => {
-  await requireUnAuth();
-  return <LoginForm />;
+interface PageProps {
+  searchParams: Promise<{ next?: string; error?: string }>;
+}
+
+const Page = async ({ searchParams }: PageProps) => {
+  const { next, error } = await searchParams;
+  await redirectIfSignedIn(next);
+  return (
+    <LoginForm
+      returnTo={getSafeReturnPath(next)}
+      oauthError={error}
+      providers={getSocialProviders()}
+    />
+  );
 };
 
 export default Page;

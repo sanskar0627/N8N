@@ -4,15 +4,17 @@ interface JsonLdProps {
   data: Record<string, unknown>;
 }
 
-export const JsonLd: FC<JsonLdProps> = ({ data }) => (
-  <script
-    type="application/ld+json"
-    dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
-  />
-);
+export const JsonLd: FC<JsonLdProps> = ({ data }) => {
+  const content = {
+    dangerouslySetInnerHTML: {
+      __html: JSON.stringify(data).replace(/</g, "\\u003c"),
+    },
+  };
 
-const SITE_URL =
-  process.env.BETTER_AUTH_URL || "https://m9m.sanskarshukla.com";
+  return <script type="application/ld+json" {...content} />;
+};
+
+const SITE_URL = process.env.BETTER_AUTH_URL || "https://m9m.sanskarshukla.com";
 
 export const SoftwareApplicationJsonLd: FC = () => (
   <JsonLd

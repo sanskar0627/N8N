@@ -7,24 +7,20 @@ export const useSubscription = () => {
   return useQuery(
     trpc.billing.customerState.queryOptions(undefined, {
       retry: false,
-      staleTime: 5 * 60 * 1000,
-      refetchOnWindowFocus: false,
+      staleTime: ({ state }) =>
+        state.data?.activeSubscriptions?.length ? 5 * 60_000 : 20_000,
     }),
   );
 };
 
 export const useHasActiveSubscription = () => {
-  const { data: customerState, isLoading, ...rest } =
-    useSubscription();
-
-  const hasActiveSubscription =
-    customerState?.activeSubscriptions &&
-    customerState.activeSubscriptions.length > 0;
+  const { data: customerState, isLoading } = useSubscription();
+  const subscriptions = customerState?.activeSubscriptions;
 
   return {
-    hasActiveSubscription,
-    subscription: customerState?.activeSubscriptions?.[0],
+    hasActiveSubscription: Boolean(subscriptions?.length),
+    isFreePlan: subscriptions?.length === 0,
+    subscription: subscriptions?.[0],
     isLoading,
-    ...rest,
   };
 };

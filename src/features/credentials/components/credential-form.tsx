@@ -3,8 +3,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
+import type React from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
+import { SecretInput } from "@/components/secret-input";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -37,6 +40,7 @@ import {
   useCreateCredential,
   useUpdateCredential,
 } from "../hooks/use-credentials";
+import { getSecretHelp } from "./secret-help";
 
 type CredentialFormValues = z.infer<typeof credentialUpdateFormSchema>;
 
@@ -59,7 +63,10 @@ export const CredentialForm = ({
   const createCredential = useCreateCredential();
   const updateCredential = useUpdateCredential();
   const isEditing = Boolean(initialData);
-  const isPending = createCredential.isPending || updateCredential.isPending;
+  const isBusy = useRef(false);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const isPending =
+    createCredential.isPending || updateCredential.isPending || isLeaving;
   const form = useForm<CredentialFormValues>({
     resolver: zodResolver(
       isEditing ? credentialUpdateFormSchema : credentialFormSchema,
@@ -72,15 +79,24 @@ export const CredentialForm = ({
   });
   const selectedType = form.watch("type");
   const selectedConfig = CREDENTIAL_CONFIG[selectedType];
+  const secretHelp = getSecretHelp(selectedType);
 
   const handleSuccess = (credential: PublicCredential) => {
     onSuccess?.(credential);
     if (!compact) {
+      setIsLeaving(true);
       router.push("/credentials");
     }
   };
 
+  const handleError = () => {
+    isBusy.current = false;
+  };
+
   const handleSubmit = (values: CredentialFormValues) => {
+    if (isBusy.current) return;
+    isBusy.current = true;
+
     if (initialData) {
       updateCredential.mutate(
         {
@@ -88,17 +104,30 @@ export const CredentialForm = ({
           name: values.name,
           value: values.value,
         },
-        { onSuccess: handleSuccess },
+        { onSuccess: handleSuccess, onError: handleError },
       );
       return;
     }
 
-    createCredential.mutate(values, { onSuccess: handleSuccess });
+    createCredential.mutate(values, {
+      onSuccess: handleSuccess,
+      onError: handleError,
+    });
+  };
+
+  const onSubmit = (event: React.FormEvent) => {
+    event.stopPropagation();
+    form.handleSubmit(handleSubmit)(event);
   };
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        autoComplete="off"
+        className="space-y-6"
+      >
         <FormField
           control={form.control}
           name="name"
@@ -106,10 +135,14 @@ export const CredentialForm = ({
             <FormItem>
               <FormLabel>Name</FormLabel>
               <FormControl>
-                <Input placeholder="Production key" {...field} />
+                <Input
+                  placeholder={`Production ${selectedConfig.label}`}
+                  autoComplete="off"
+                  {...field}
+                />
               </FormControl>
               <FormDescription>
-                Use a name that identifies where this credential is used.
+                Only you see this. It helps you pick the right one later.
               </FormDescription>
               <FormMessage />
             </FormItem>
@@ -124,7 +157,10 @@ export const CredentialForm = ({
               <FormLabel>Provider</FormLabel>
               <Select
                 value={field.value}
-                onValueChange={field.onChange}
+                onValueChange={(type) => {
+                  field.onChange(type);
+                  form.clearErrors("value");
+                }}
                 disabled={isEditing || Boolean(defaultType)}
               >
                 <FormControl>
@@ -151,24 +187,24 @@ export const CredentialForm = ({
           name="value"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>
-                {isEditing ? "Replace secret value" : "Secret value"}
-              </FormLabel>
+              <FormLabel>{secretHelp.label}</FormLabel>
               <FormControl>
-                <Input
-                  type="password"
-                  autoComplete="off"
+                <SecretInput
+                  label="value"
+                  autoComplete="new-password"
+                  data-1p-ignore
+                  data-lpignore="true"
                   placeholder={
                     isEditing
-                      ? "Leave blank to keep the current value"
+                      ? "Leave blank to keep the saved one"
                       : selectedConfig.placeholder
                   }
                   {...field}
                 />
               </FormControl>
               <FormDescription>
-                Secret values are write-only and are never returned by the
-                credentials API.
+                {secretHelp.where} It's encrypted when saved and never shown
+                again.
               </FormDescription>
               <FormMessage />
             </FormItem>

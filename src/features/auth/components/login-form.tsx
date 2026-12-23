@@ -1,20 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import Image from "next/image";
+import { Loader2Icon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { z } from "zod";
+import { SecretInput } from "@/components/secret-input";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Form,
   FormControl,
@@ -24,124 +16,118 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import {
+  getAuthErrorMessage,
+  getOAuthErrorMessage,
+} from "@/features/auth/lib/auth-error";
+import { loginPath, signupPath } from "@/features/auth/lib/return-path";
+import { type LoginValues, loginSchema } from "@/features/auth/lib/schema";
 import { authClient } from "@/lib/auth-client";
+import { AuthCard } from "./auth-card";
+import { SocialButtons, type SocialProviders } from "./social-buttons";
 
-const loginSchema = z.object({
-  email: z.email("Please Enter an Valid Email"),
-  password: z.string().min(6, "Password should be Atleast 6 characters"),
-});
+interface LoginFormProps {
+  returnTo: string;
+  oauthError?: string;
+  providers: SocialProviders;
+}
 
-type LoginFormType = z.infer<typeof loginSchema>; // z.infer takes that schema and automatically creates the TypeScript type
-
-export function LoginForm() {
-  const router = useRouter();
-
-  const form = useForm<LoginFormType>({
+export function LoginForm({ returnTo, oauthError, providers }: LoginFormProps) {
+  const [error, setError] = useState(() => getOAuthErrorMessage(oauthError));
+  const [isDone, setIsDone] = useState(false);
+  const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-    },
+    defaultValues: { email: "", password: "" },
   });
+  const isPending = form.formState.isSubmitting || isDone;
 
-  const onSubmit = async (values: LoginFormType) => {
-    await authClient.signIn.email({
-      email:values.email,
-      password:values.password,
-      callbackURL:"/",
-    },{
-      onSuccess:()=>{
-        router.push("/");
-      },onError:(ctx)=>{
-        toast.error(ctx.error.message);
-      },
-    })
+  const onSubmit = async (values: LoginValues) => {
+    setError(null);
+    const result = await authClient.signIn
+      .email(values)
+      .catch(() => ({ error: {} }));
+
+    if (result.error) {
+      setError(getAuthErrorMessage(result.error));
+      return;
+    }
+
+    setIsDone(true);
+    window.location.assign(returnTo);
   };
-  const isPending = form.formState.isSubmitting;
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle>Welcome Back</CardTitle>
-          <CardDescription>Log in to Continue</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)}>
-              <div className="grid gap-6">
-                <div className="flex flex-col gap-4">
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => authClient.signIn.social({ provider: "google", callbackURL: "/" })}
-                  >
-                    <Image src="/logo/google.svg" alt="Google" width={20} height={20} />
-                    Continue with Google
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => authClient.signIn.social({ provider: "github", callbackURL: "/" })}
-                  >
-                    <Image src="/logo/github.svg" alt="Github" width={20} height={20} />
-                    Continue with Github
-                  </Button>
-                </div>
-                <div className="grid gap-6">
-                  <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="email"
-                            placeholder="example@gmail.com"
-                            {...field}
-                          ></Input>
-                        </FormControl>
-                        <FormMessage></FormMessage>
-                      </FormItem>
-                    )}
-                  ></FormField>
-                  <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Password</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="password"
-                            placeholder="*******"
-                            {...field}
-                          ></Input>
-                        </FormControl>
-                        <FormMessage></FormMessage>
-                      </FormItem>
-                    )}
-                  ></FormField>
-                  <Button type="submit" className="w-full" disabled={isPending}>
-                    Login
-                  </Button>
-                </div>
-                <div className="text-center text-sm">
-                  Don't have an account ?{" "}
-                  <Link href="/signup" className="underline underline-offset-4"> 
-                  Sign up 
-                  </Link>
-                </div>
-              </div>
-            </form>
-          </Form>
-        </CardContent>
-      </Card>
-    </div>
+    <AuthCard
+      title="Welcome back"
+      description="Log in to continue"
+      error={error}
+      social={
+        (providers.google || providers.github) && (
+          <SocialButtons
+            providers={providers}
+            disabled={isPending}
+            returnTo={returnTo}
+            errorPath={loginPath(returnTo)}
+            onError={setError}
+          />
+        )
+      }
+      footer={
+        <>
+          Don't have an account?{" "}
+          <Link
+            href={signupPath(returnTo)}
+            className="font-medium underline underline-offset-4"
+          >
+            Sign up
+          </Link>
+        </>
+      }
+    >
+      <Form {...form}>
+        <form
+          method="post"
+          noValidate
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="grid gap-5"
+        >
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Email</FormLabel>
+                <FormControl>
+                  <Input
+                    type="email"
+                    autoComplete="username"
+                    placeholder="you@example.com"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Password</FormLabel>
+                <FormControl>
+                  <SecretInput autoComplete="current-password" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <Button type="submit" className="w-full" disabled={isPending}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isPending ? "Logging in..." : "Log in"}
+          </Button>
+        </form>
+      </Form>
+    </AuthCard>
   );
 }

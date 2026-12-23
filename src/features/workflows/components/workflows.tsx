@@ -1,9 +1,10 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 import { WorkflowIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type React from "react";
+import { useRef } from "react";
 import {
   EmptyView,
   EntityContainer,
@@ -11,20 +12,20 @@ import {
   EntityHeader,
   EntityItem,
   EntityList,
+  EntityListSkeleton,
   EntityPagination,
   EntitySearch,
-  ErrorView,
-  LoadingView,
+  NoResultsView,
 } from "@/components/entity-components";
+import { RelativeTime } from "@/components/relative-time";
 import type { Workflow } from "@/generated/prisma/client";
 import { useEntitySearch } from "@/hooks/use-entity-search";
+import { usePageCorrection } from "@/hooks/use-page-correction";
 import { useUpgradeModal } from "@/hooks/use-upgrade-modal";
-import {
-  useCreateWorkflow,
-  useRemoveWorkflow,
-  useSuspenseWorkflows,
-} from "../hooks/use-workflows";
+import { useTRPC } from "@/trpc/client";
+import { useCreateWorkflow, useRemoveWorkflow } from "../hooks/use-workflows";
 import { useWorkflowsParams } from "../hooks/use-workflows-params";
+import { useWorkflowList } from "./use-workflow-list";
 
 export const WorkflowsSearch = () => {
   const [params, setParams] = useWorkflowsParams();
@@ -43,14 +44,28 @@ export const WorkflowsSearch = () => {
 };
 
 export const WorkflowsList = () => {
-  const workflows = useSuspenseWorkflows();
+  const { data, isStale } = useWorkflowList();
+  const [params, setParams] = useWorkflowsParams();
+  usePageCorrection(data, (page) => setParams({ page }));
 
   return (
     <EntityList
-      items={workflows.data.items}
+      items={data.items}
+      isStale={isStale}
       getKey={(workflow) => workflow.id}
       renderItem={(workflow) => <WorkflowItem data={workflow} />}
-      emptyView={<WorkflowsEmpty />}
+      emptyView={
+        data.totalCount > 0 ? (
+          <WorkflowsLoading />
+        ) : params.search ? (
+          <NoResultsView
+            title={`No workflows match "${params.search}"`}
+            onClear={() => setParams({ search: "", page: 1 })}
+          />
+        ) : (
+          <WorkflowsEmpty />
+        )
+      }
     />
   );
 };
@@ -62,81 +77,80 @@ export const WorkflowsHeader = () => (
   />
 );
 
-export const WorkflowsCreateButton = ({ disabled }: { disabled?: boolean }) => {
+const useCreateAndOpenWorkflow = () => {
   const createWorkflow = useCreateWorkflow();
   const router = useRouter();
   const { handleError, modal } = useUpgradeModal();
+  const isBusy = useRef(false);
 
-  const handleCreate = () => {
+  const create = () => {
+    if (isBusy.current) return;
+    isBusy.current = true;
+
     createWorkflow.mutate(undefined, {
-      onSuccess: (data) => {
-        router.push(`/workflows/${data.id}`);
-      },
+      onSuccess: (data) => router.push(`/workflows/${data.id}`),
       onError: (error) => {
+        isBusy.current = false;
         handleError(error);
       },
     });
   };
+
+  return {
+    modal,
+    create,
+    isPending: createWorkflow.isPending || createWorkflow.isSuccess,
+  };
+};
+
+export const WorkflowsCreateButton = ({ disabled }: { disabled?: boolean }) => {
+  const { create, isPending, modal } = useCreateAndOpenWorkflow();
 
   return (
     <>
       {modal}
       <EntityCreateButton
         label="New workflow"
-        onClick={handleCreate}
+        onClick={create}
         disabled={disabled}
-        isCreating={createWorkflow.isPending}
+        isCreating={isPending}
       />
     </>
   );
 };
 
 export const WorkflowsPagination = () => {
-  const workflows = useSuspenseWorkflows();
-  const [params, setParams] = useWorkflowsParams();
+  const { data, isStale } = useWorkflowList();
+  const [, setParams] = useWorkflowsParams();
 
   return (
     <EntityPagination
-      disabled={workflows.isFetching}
-      totalPages={workflows.data.totalPages}
-      page={workflows.data.page}
-      onPageChange={(page) => setParams({ ...params, page })}
+      disabled={isStale}
+      totalPages={data.totalPages}
+      totalCount={data.totalCount}
+      noun="workflow"
+      page={data.page}
+      onPageChange={(page) => setParams({ page }, { history: "push" })}
     />
   );
 };
 
-export const WorkflowsLoading = () => {
-  return <LoadingView message="Loading workflows..." />;
-};
-
-export const WorkflowsError = () => {
-  return <ErrorView message="Error loading workflows" />;
-};
+export const WorkflowsLoading = () => (
+  <EntityListSkeleton label="Loading workflows" />
+);
 
 export const WorkflowsEmpty = () => {
-  const createWorkflow = useCreateWorkflow();
-  const router = useRouter();
-  const { handleError, modal } = useUpgradeModal();
-
-  const handleCreate = () => {
-    createWorkflow.mutate(undefined, {
-      onSuccess: (data) => {
-        router.push(`/workflows/${data.id}`);
-      },
-      onError: (error) => {
-        handleError(error);
-      },
-    });
-  };
+  const { create, isPending, modal } = useCreateAndOpenWorkflow();
 
   return (
     <>
       {modal}
       <EmptyView
-        onNew={handleCreate}
+        onNew={create}
+        isPending={isPending}
         title="No workflows yet"
-        actionLabel="Create workflow"
-        message="Build your first automation and connect triggers, AI, and apps on the canvas."
+        actionLabel="Create your first workflow"
+        message="Pick a trigger, connect AI and apps on the canvas, then run it."
       />
     </>
   );
@@ -144,10 +158,8 @@ export const WorkflowsEmpty = () => {
 
 export const WorkflowItem = ({ data }: { data: Workflow }) => {
   const removeWorkflow = useRemoveWorkflow();
-
-  const handleRemove = () => {
-    removeWorkflow.mutate({ id: data.id });
-  };
+  const queryClient = useQueryClient();
+  const trpc = useTRPC();
 
   return (
     <EntityItem
@@ -155,29 +167,44 @@ export const WorkflowItem = ({ data }: { data: Workflow }) => {
       title={data.name}
       subtitle={
         <>
-          Updated {formatDistanceToNow(data.updatedAt, { addSuffix: true })}{" "}
-          &bull; Created{" "}
-          {formatDistanceToNow(data.createdAt, { addSuffix: true })}
+          Updated <RelativeTime value={data.updatedAt} /> · Created{" "}
+          <RelativeTime value={data.createdAt} />
         </>
       }
       image={<WorkflowIcon className="size-4" />}
-      onRemove={handleRemove}
-      isRemoving={removeWorkflow.isPending}
+      onRemove={() =>
+        removeWorkflow.mutateAsync(
+          { id: data.id },
+          {
+            onError: (error) => {
+              if (error.data?.code === "NOT_FOUND") {
+                queryClient.invalidateQueries(
+                  trpc.workflows.getMany.pathFilter(),
+                );
+              }
+            },
+          },
+        )
+      }
+      removeDescription="Its past executions are deleted too, and any webhook pointing at it stops working. This can't be undone."
+      isRemoving={removeWorkflow.isPending || removeWorkflow.isSuccess}
     />
   );
 };
 
 export const WorkflowsContainer = ({
   children,
+  pagination,
 }: {
   children: React.ReactNode;
+  pagination: React.ReactNode;
 }) => {
   return (
     <EntityContainer
       header={<WorkflowsHeader />}
       search={<WorkflowsSearch />}
       action={<WorkflowsCreateButton />}
-      pagination={<WorkflowsPagination />}
+      pagination={pagination}
     >
       {children}
     </EntityContainer>

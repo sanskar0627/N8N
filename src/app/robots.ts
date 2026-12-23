@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
 
-const SITE_URL =
-  process.env.BETTER_AUTH_URL || "https://m9m.sanskarshukla.com";
+export const dynamic = "force-dynamic";
+
+const SITE_URL = process.env.BETTER_AUTH_URL || "https://m9m.sanskarshukla.com";
 
 export default function robots(): MetadataRoute.Robots {
   return {

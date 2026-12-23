@@ -1,24 +1,21 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
-import {
-  CheckCircle2Icon,
-  ClockIcon,
-  Loader2Icon,
-  XCircleIcon,
-} from "lucide-react";
+import { HistoryIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
+import type React from "react";
 import {
   EmptyView,
   EntityContainer,
   EntityHeader,
   EntityItem,
   EntityList,
+  EntityListSkeleton,
   EntityPagination,
   EntitySearch,
-  ErrorView,
-  LoadingView,
+  NoResultsView,
 } from "@/components/entity-components";
+import { RelativeTime } from "@/components/relative-time";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -28,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import type { ExecutionStatus } from "@/generated/prisma/enums";
 import { useEntitySearch } from "@/hooks/use-entity-search";
+import { usePageCorrection } from "@/hooks/use-page-correction";
 import { useSuspenseExecutions } from "../hooks/use-executions";
 import { useExecutionsParams } from "../hooks/use-executions-params";
 import {
@@ -35,19 +33,7 @@ import {
   formatExecutionStatus,
 } from "../lib/format-execution";
 import { EXECUTION_STATUS_FILTERS } from "../params";
-
-const getStatusIcon = (status: ExecutionStatus) => {
-  switch (status) {
-    case "SUCCESS":
-      return <CheckCircle2Icon className="size-4 text-emerald-600" />;
-    case "FAILED":
-      return <XCircleIcon className="size-4 text-red-600" />;
-    case "RUNNING":
-      return <Loader2Icon className="size-4 animate-spin text-sky-600" />;
-    default:
-      return <ClockIcon className="size-4 text-muted-foreground" />;
-  }
-};
+import { ExecutionStatusBadge, ExecutionStatusIcon } from "./execution-status";
 
 export const ExecutionsSearch = () => {
   const [params, setParams] = useExecutionsParams();
@@ -57,12 +43,11 @@ export const ExecutionsSearch = () => {
   });
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+    <>
       <Select
         value={params.status ?? "all"}
         onValueChange={(value) =>
           setParams({
-            ...params,
             page: 1,
             status:
               value === "all"
@@ -71,7 +56,11 @@ export const ExecutionsSearch = () => {
           })
         }
       >
-        <SelectTrigger className="w-full bg-background sm:w-40">
+        <SelectTrigger
+          size="sm"
+          aria-label="Filter by status"
+          className="w-full bg-background shadow-none data-[size=sm]:h-9 sm:w-40 md:data-[size=sm]:h-8"
+        >
           <SelectValue placeholder="All statuses" />
         </SelectTrigger>
         <SelectContent>
@@ -86,22 +75,61 @@ export const ExecutionsSearch = () => {
       <EntitySearch
         value={searchValue}
         onChange={onSearchChange}
-        placeholder="Search workflows"
+        placeholder="Search by workflow"
       />
-    </div>
+    </>
   );
 };
 
+const NO_FILTERS = { search: "", status: null, workflowId: "", page: 1 };
+
 export const ExecutionsList = () => {
-  const executions = useSuspenseExecutions();
+  const { data, isStale } = useSuspenseExecutions();
+  const [params, setParams] = useExecutionsParams();
+  usePageCorrection(data, (page) => setParams({ page }));
+  const isFiltered = Boolean(
+    params.search || params.status || params.workflowId,
+  );
 
   return (
-    <EntityList
-      items={executions.data.items}
-      getKey={(execution) => execution.id}
-      renderItem={(execution) => <ExecutionItem data={execution} />}
-      emptyView={<ExecutionsEmpty />}
-    />
+    <>
+      {params.workflowId && (
+        <div className="mb-3 flex min-w-0 items-center gap-2 text-sm">
+          <span className="truncate text-muted-foreground">
+            {data.items[0]
+              ? `Runs of ${data.items[0].workflow.name}`
+              : "Runs of one workflow"}
+          </span>
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => setParams({ workflowId: "", page: 1 })}
+          >
+            <XIcon />
+            Show all
+          </Button>
+        </div>
+      )}
+      <EntityList
+        items={data.items}
+        isStale={isStale}
+        getKey={(execution) => execution.id}
+        renderItem={(execution) => <ExecutionItem data={execution} />}
+        emptyView={
+          data.totalCount > 0 ? (
+            <ExecutionsLoading />
+          ) : isFiltered ? (
+            <NoResultsView
+              title="No executions match these filters"
+              clearLabel="Clear filters"
+              onClear={() => setParams(NO_FILTERS)}
+            />
+          ) : (
+            <ExecutionsEmpty />
+          )
+        }
+      />
+    </>
   );
 };
 
@@ -113,25 +141,23 @@ export const ExecutionsHeader = () => (
 );
 
 export const ExecutionsPagination = () => {
-  const executions = useSuspenseExecutions();
-  const [params, setParams] = useExecutionsParams();
+  const { data, isStale } = useSuspenseExecutions();
+  const [, setParams] = useExecutionsParams();
 
   return (
     <EntityPagination
-      disabled={executions.isFetching}
-      totalPages={executions.data.totalPages}
-      page={executions.data.page}
-      onPageChange={(page) => setParams({ ...params, page })}
+      disabled={isStale}
+      totalPages={data.totalPages}
+      totalCount={data.totalCount}
+      noun="execution"
+      page={data.page}
+      onPageChange={(page) => setParams({ page }, { history: "push" })}
     />
   );
 };
 
 export const ExecutionsLoading = () => (
-  <LoadingView message="Loading executions..." />
-);
-
-export const ExecutionsError = () => (
-  <ErrorView message="Could not load executions" />
+  <EntityListSkeleton label="Loading executions" />
 );
 
 export const ExecutionsEmpty = () => {
@@ -140,9 +166,10 @@ export const ExecutionsEmpty = () => {
   return (
     <EmptyView
       onNew={() => router.push("/workflows")}
+      icon={<HistoryIcon className="size-6" />}
       title="No executions yet"
-      actionLabel="Open workflows"
-      message="Run a workflow from the editor to see status, duration, and output here."
+      actionLabel="Go to workflows"
+      message="Run a workflow and its status, duration, and output will show up here."
     />
   );
 };
@@ -161,34 +188,35 @@ type ExecutionListItem = {
 
 const ExecutionItem = ({ data }: { data: ExecutionListItem }) => {
   const duration = formatExecutionDuration(data.startedAt, data.completedAt);
-  const subtitle = [
-    data.workflow.name,
-    `Started ${formatDistanceToNow(data.startedAt, { addSuffix: true })}`,
-    duration ? `Took ${duration}` : null,
-    data.status === "FAILED" && data.error ? data.error : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   return (
     <EntityItem
       href={`/executions/${data.id}`}
-      title={formatExecutionStatus(data.status)}
-      subtitle={subtitle}
-      image={getStatusIcon(data.status)}
+      title={data.workflow.name}
+      subtitle={
+        <>
+          <RelativeTime value={data.startedAt} />
+          {duration && ` · Took ${duration}`}
+          {data.status === "FAILED" && data.error && ` · ${data.error}`}
+        </>
+      }
+      image={<ExecutionStatusIcon status={data.status} />}
+      actions={<ExecutionStatusBadge status={data.status} />}
     />
   );
 };
 
 export const ExecutionsContainer = ({
   children,
+  pagination,
 }: {
   children: React.ReactNode;
+  pagination: React.ReactNode;
 }) => (
   <EntityContainer
     header={<ExecutionsHeader />}
     search={<ExecutionsSearch />}
-    pagination={<ExecutionsPagination />}
+    pagination={pagination}
   >
     {children}
   </EntityContainer>

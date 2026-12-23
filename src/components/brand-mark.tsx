@@ -5,7 +5,7 @@ export const BrandMark = ({ className }: { className?: string }) => {
   return (
     <Image
       src="/logo/logo.png"
-      alt="M9M"
+      alt=""
       width={28}
       height={28}
       className={cn("size-7 rounded-md object-contain", className)}

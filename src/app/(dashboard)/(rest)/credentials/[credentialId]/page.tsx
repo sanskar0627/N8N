@@ -1,38 +1,41 @@
-import { Suspense } from "react";
-import { ErrorBoundary } from "react-error-boundary";
+import { TRPCError } from "@trpc/server";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { DetailPage, DetailSkeleton } from "@/components/detail-page";
+import { QueryBoundary } from "@/components/query-boundary";
+import { requireSession } from "@/features/auth/server/session";
 import { CredentialView } from "@/features/credentials/components/credential-view";
-import {
-  CredentialsError,
-  CredentialsLoading,
-} from "@/features/credentials/components/credentials";
-import { prefetchCredential } from "@/features/credentials/server/prefetch";
-import { requireAuth } from "@/lib/auth-utils";
-import { HydrateClient } from "@/trpc/server";
+import { getQueryClient, HydrateClient, trpc } from "@/trpc/server";
+
+export const metadata: Metadata = { title: "Edit credential" };
 
 interface PageProps {
-  params: Promise<{
-    credentialId: string;
-  }>;
+  params: Promise<{ credentialId: string }>;
 }
 
 const Page = async ({ params }: PageProps) => {
-  await requireAuth();
-
   const { credentialId } = await params;
-  prefetchCredential(credentialId);
+  await requireSession(`/credentials/${credentialId}`);
+
+  try {
+    await getQueryClient().fetchQuery(
+      trpc.credentials.getOne.queryOptions({ id: credentialId }),
+    );
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
+  }
 
   return (
-    <main className="h-full p-4 md:px-10 md:py-6">
-      <div className="mx-auto flex h-full w-full max-w-screen-md flex-col gap-8">
-        <HydrateClient>
-          <ErrorBoundary fallback={<CredentialsError />}>
-            <Suspense fallback={<CredentialsLoading />}>
-              <CredentialView credentialId={credentialId} />
-            </Suspense>
-          </ErrorBoundary>
-        </HydrateClient>
-      </div>
-    </main>
+    <DetailPage>
+      <HydrateClient>
+        <QueryBoundary
+          loading={<DetailSkeleton label="Loading credential" />}
+          errorMessage="Couldn't load this credential"
+        >
+          <CredentialView credentialId={credentialId} />
+        </QueryBoundary>
+      </HydrateClient>
+    </DetailPage>
   );
 };
 

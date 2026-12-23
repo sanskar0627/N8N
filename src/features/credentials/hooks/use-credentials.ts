@@ -6,20 +6,31 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
+import { useDeferredValue } from "react";
 import { toast } from "sonner";
 import type { CredentialType } from "@/generated/prisma/enums";
+import { shouldRetryQuery } from "@/hooks/query-errors";
 import { useTRPC } from "@/trpc/client";
 import { useCredentialsParams } from "./use-credentials-params";
 
 export const useSuspenseCredentials = () => {
   const trpc = useTRPC();
   const [params] = useCredentialsParams();
-  return useSuspenseQuery(trpc.credentials.getMany.queryOptions(params));
+  const deferredParams = useDeferredValue(params);
+  const query = useSuspenseQuery({
+    ...trpc.credentials.getMany.queryOptions(deferredParams),
+    retry: shouldRetryQuery,
+  });
+
+  return { data: query.data, isStale: deferredParams !== params };
 };
 
 export const useSuspenseCredential = (id: string) => {
   const trpc = useTRPC();
-  return useSuspenseQuery(trpc.credentials.getOne.queryOptions({ id }));
+  return useSuspenseQuery({
+    ...trpc.credentials.getOne.queryOptions({ id }),
+    retry: shouldRetryQuery,
+  });
 };
 
 export const useCredentialsByType = (type: CredentialType, enabled = true) => {
@@ -40,6 +51,14 @@ export const useCreateCredential = () => {
         toast.success(`Credential "${credential.name}" created`);
         queryClient.invalidateQueries(
           trpc.credentials.getMany.queryOptions({}),
+        );
+        queryClient.setQueryData(
+          trpc.credentials.getByType.queryKey({ type: credential.type }),
+          (current) =>
+            current &&
+            [...current, credential].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            ),
         );
         queryClient.invalidateQueries(
           trpc.credentials.getByType.queryOptions({ type: credential.type }),
@@ -88,7 +107,12 @@ export const useRemoveCredential = () => {
           trpc.credentials.getByType.queryOptions({ type: credential.type }),
         );
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => {
+        if (error.data?.code === "NOT_FOUND") {
+          queryClient.invalidateQueries(trpc.credentials.pathFilter());
+        }
+        toast.error(error.message);
+      },
     }),
   );
 };
