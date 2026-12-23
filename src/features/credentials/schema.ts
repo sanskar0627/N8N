@@ -9,12 +9,14 @@ export const credentialNameSchema = z
   .string()
   .trim()
   .min(1, "Name is required")
-  .max(100, "Name is too long");
+  .max(100, "Name is too long")
+  .refine((name) => !name.includes("\0"), "Name has invalid characters");
 
 export const credentialValueSchema = z
   .string()
   .trim()
-  .min(8, "Credential value is too short")
+  .min(1, "Enter a value")
+  .min(8, "This value looks too short")
   .max(2_000, "Credential value is too long");
 
 export const refineCredentialValue = (

@@ -10,5 +10,4 @@ export const appRouter = createTRPCRouter({
   executions: executionsRouter,
   workflows: workflowsRouter,
 });
-// export type definition of API
 export type AppRouter = typeof appRouter;

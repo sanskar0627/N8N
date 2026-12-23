@@ -1,7 +1,4 @@
--- CreateEnum
 CREATE TYPE "CredentialType" AS ENUM ('OPENROUTER', 'ANTHROPIC', 'GEMINI');
-
--- CreateTable
 CREATE TABLE "Credential" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
@@ -13,18 +10,12 @@ CREATE TABLE "Credential" (
 
     CONSTRAINT "Credential_pkey" PRIMARY KEY ("id")
 );
-
--- CreateIndex
 CREATE INDEX "Credential_userId_type_idx" ON "Credential"("userId", "type");
 CREATE INDEX "Credential_userId_updatedAt_idx" ON "Credential"("userId", "updatedAt" DESC);
-
--- AddForeignKey
 ALTER TABLE "Credential"
 ADD CONSTRAINT "Credential_userId_fkey"
 FOREIGN KEY ("userId") REFERENCES "user"("id")
 ON DELETE CASCADE ON UPDATE CASCADE;
-
--- BackfillCredentials
 INSERT INTO "Credential" (
     "id",
     "name",
@@ -51,8 +42,6 @@ JOIN "Workflow" AS workflow ON workflow."id" = node."workflowId"
 WHERE node."type" IN ('OPENAI', 'ANTHROPIC', 'GEMINI')
   AND COALESCE(node."data"->>'apiKey', '') <> ''
 ON CONFLICT ("id") DO NOTHING;
-
--- LinkBackfilledCredentials
 UPDATE "Node" AS node
 SET "data" = (node."data" - 'apiKey') || jsonb_build_object(
     'credentialId',

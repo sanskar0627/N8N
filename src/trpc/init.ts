@@ -1,45 +1,58 @@
-import { auth } from '@/lib/auth';
-import {
-  getPolarCustomerState,
-  hasActivePolarSubscription,
-} from '@/lib/polar-customer';
-import { initTRPC, TRPCError } from '@trpc/server';
-import { headers } from 'next/headers';
-import { cache } from 'react';
-import superjson from 'superjson';
+import { initTRPC, TRPCError } from "@trpc/server";
+import { headers } from "next/headers";
+import { cache } from "react";
+import superjson from "superjson";
+import { auth } from "@/lib/auth";
+import { hasActivePlan } from "@/lib/polar-customer";
+import { publicErrorMessage, toPublicError } from "./errors";
+
+type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
 
 export const createTRPCContext = cache(async () => {
-  /**
-   * @see: https://trpc.io/docs/server/context
-   */
-  return { userId: 'user_123' };
+  let session: Promise<Session> | undefined;
+
+  return {
+    getSession: () => {
+      session ??= headers().then((requestHeaders) =>
+        auth.api.getSession({ headers: requestHeaders }),
+      );
+      return session;
+    },
+  };
 });
 
-// Avoid exporting the entire t-object
-// since it's not very descriptive.
-// For instance, the use of a t variable
-// is common in i18n libraries.
-const t = initTRPC.create({
-  /**
-   * @see https://trpc.io/docs/server/data-transformers
-   */
-  transformer: superjson,
-});
+const t = initTRPC
+  .context<Awaited<ReturnType<typeof createTRPCContext>>>()
+  .create({
+    transformer: superjson,
+    errorFormatter: ({ shape, error }) => ({
+      ...shape,
+      message: publicErrorMessage(error),
+    }),
+  });
 
-// Base router and procedure helpers
 export const createTRPCRouter = t.router;
 export const createCallerFactory = t.createCallerFactory;
-export const baseProcedure = t.procedure;
+export const baseProcedure = t.procedure.use(async ({ next }) => {
+  const result = await next();
+  if (result.ok) {
+    return result;
+  }
+
+  const publicError = toPublicError(result.error);
+  if (publicError !== result.error) {
+    throw publicError;
+  }
+  return result;
+});
 
 export const protectedProcedure = baseProcedure.use(async ({ ctx, next }) => {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const session = await ctx.getSession();
 
   if (!session) {
     throw new TRPCError({
       code: "UNAUTHORIZED",
-      message: "Unathorized",
+      message: "Your session has ended. Sign in again.",
     });
   }
 
@@ -48,19 +61,18 @@ export const protectedProcedure = baseProcedure.use(async ({ ctx, next }) => {
 
 export const premiumProcedure = protectedProcedure.use(
   async ({ ctx, next }) => {
-    const customer = await getPolarCustomerState({
-      id: ctx.auth.user.id,
-      email: ctx.auth.user.email,
-      name: ctx.auth.user.name,
-    });
+    const plan = await hasActivePlan(ctx.auth.user);
 
-    if (!hasActivePolarSubscription(customer)) {
+    if (plan !== "active") {
       throw new TRPCError({
-        code: "FORBIDDEN",
-        message: "Active subscription required",
+        code: plan === "unknown" ? "SERVICE_UNAVAILABLE" : "FORBIDDEN",
+        message:
+          plan === "unknown"
+            ? "We could not check your plan right now. Try again in a moment."
+            : "Active subscription required",
       });
     }
 
-    return next({ ctx: { ...ctx, customer } });
+    return next({ ctx });
   },
 );

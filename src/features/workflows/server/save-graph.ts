@@ -1,0 +1,157 @@
+import { TRPCError } from "@trpc/server";
+import {
+  collectNodeCredentialRefs,
+  findInvalidNodeCredentialRef,
+} from "@/features/credentials/lib/ai-credentials";
+import { persistNodeSecret } from "@/features/credentials/lib/node-secret";
+import type { Prisma } from "@/generated/prisma/client";
+import type { NodeType } from "@/generated/prisma/enums";
+import prisma from "@/lib/db";
+import {
+  cleanEdges,
+  type EdgesInput,
+  findGraphProblem,
+  mergeStoredNodeData,
+  type NodesInput,
+} from "./graph";
+
+export const WORKFLOW_NOT_FOUND = "Workflow not found";
+
+export const lockWorkflow = async (
+  tx: Prisma.TransactionClient,
+  workflowId: string,
+  userId: string,
+) => {
+  const rows = await tx.$queryRaw<unknown[]>`
+    SELECT "id" FROM "Workflow"
+    WHERE "id" = ${workflowId} AND "userId" = ${userId}
+    FOR NO KEY UPDATE
+  `;
+
+  if (rows.length === 0) {
+    throw new TRPCError({ code: "NOT_FOUND", message: WORKFLOW_NOT_FOUND });
+  }
+};
+
+export const saveWorkflowGraph = async ({
+  workflowId,
+  userId,
+  nodes,
+  edges,
+}: {
+  workflowId: string;
+  userId: string;
+  nodes: NodesInput;
+  edges: EdgesInput;
+}) => {
+  const problem = findGraphProblem(nodes);
+  if (problem) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: problem });
+  }
+
+  const connections = cleanEdges(nodes, edges);
+  const credentialRefs = collectNodeCredentialRefs(nodes);
+  const nodeIds = nodes.map((node) => node.id);
+
+  return prisma.$transaction(
+    async (tx) => {
+      await lockWorkflow(tx, workflowId, userId);
+
+      if (credentialRefs.length > 0) {
+        const credentials = await tx.credential.findMany({
+          where: {
+            id: { in: [...new Set(credentialRefs.map((r) => r.credentialId))] },
+            userId,
+          },
+          select: { id: true, type: true },
+        });
+        const invalid = findInvalidNodeCredentialRef(
+          credentialRefs,
+          credentials,
+        );
+        if (invalid) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: invalid });
+        }
+      }
+
+      const taken = await tx.node.count({
+        where: { id: { in: nodeIds }, workflowId: { not: workflowId } },
+      });
+      if (taken > 0) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message:
+            "Some nodes already belong to another workflow. Reload the editor and add them again.",
+        });
+      }
+
+      const stored = new Map(
+        (
+          await tx.node.findMany({
+            where: { workflowId },
+            select: { id: true, type: true, data: true },
+          })
+        ).map((node) => [node.id, node]),
+      );
+
+      const records = nodes.map((node) => {
+        const type = node.type as NodeType;
+        return {
+          id: node.id,
+          workflowId,
+          name: type,
+          type,
+          position: { x: node.position.x, y: node.position.y },
+          data: mergeStoredNodeData(
+            { type, data: node.data },
+            stored.get(node.id),
+            persistNodeSecret,
+          ) as Prisma.InputJsonObject,
+        };
+      });
+      const created = records.filter((record) => !stored.has(record.id));
+      const updated = records.filter((record) => stored.has(record.id));
+
+      await tx.connection.deleteMany({ where: { workflowId } });
+      await tx.node.deleteMany({
+        where: { workflowId, id: { notIn: nodeIds } },
+      });
+
+      if (created.length > 0) {
+        await tx.node.createMany({ data: created });
+      }
+
+      if (updated.length > 0) {
+        await tx.$executeRaw`
+          UPDATE "Node" AS node
+          SET "name" = incoming."name",
+              "type" = incoming."type"::"NodeType",
+              "position" = incoming."position",
+              "data" = incoming."data",
+              "updatedAt" = now() AT TIME ZONE 'UTC'
+          FROM jsonb_to_recordset(${JSON.stringify(updated)}::jsonb)
+            AS incoming("id" text, "name" text, "type" text, "position" jsonb, "data" jsonb)
+          WHERE node."id" = incoming."id"
+            AND node."workflowId" = ${workflowId}
+            AND (node."type"::text, node."position", node."data")
+              IS DISTINCT FROM (incoming."type", incoming."position", incoming."data")
+        `;
+      }
+
+      if (connections.length > 0) {
+        await tx.connection.createMany({
+          data: connections.map((connection) => ({
+            workflowId,
+            ...connection,
+          })),
+        });
+      }
+
+      return tx.workflow.update({
+        where: { id: workflowId },
+        data: { updatedAt: new Date() },
+      });
+    },
+    { maxWait: 10_000, timeout: 20_000 },
+  );
+};

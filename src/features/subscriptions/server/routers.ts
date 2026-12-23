@@ -1,19 +1,35 @@
 import { TRPCError } from "@trpc/server";
 import { POLAR_PRO_PRODUCT_ID, polarClient } from "@/lib/polar";
-import { getPolarCustomerState, hasActivePolarSubscription } from "@/lib/polar-customer";
+import {
+  customerStates,
+  getPolarCustomerState,
+  hasActivePolarSubscription,
+  type PolarUser,
+} from "@/lib/polar-customer";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
 
-const requirePolarCustomer = async (user: {
-  id: string;
-  email: string;
-  name?: string | null;
-}) => {
-  const customer = await getPolarCustomerState(user);
+const BILLING_UNAVAILABLE =
+  "Billing is unavailable right now. Try again in a moment.";
+
+const callPolar = async <T>(request: Promise<T>) => {
+  try {
+    return await request;
+  } catch (error) {
+    console.error("[polar] billing request failed", error);
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: BILLING_UNAVAILABLE,
+    });
+  }
+};
+
+const requirePolarCustomer = async (user: PolarUser) => {
+  const customer = await customerStates.get(user, { recheckInactive: true });
 
   if (!customer) {
     throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Billing is unavailable right now. Try again in a moment.",
+      code: "SERVICE_UNAVAILABLE",
+      message: BILLING_UNAVAILABLE,
     });
   }
 
@@ -23,11 +39,21 @@ const requirePolarCustomer = async (user: {
 export const billingRouter = createTRPCRouter({
   portal: protectedProcedure.mutation(async ({ ctx }) => {
     const customer = await requirePolarCustomer(ctx.auth.user);
-    const session = await polarClient.customerSessions.create({
-      customerId: customer.id,
-      returnUrl: process.env.BETTER_AUTH_URL || undefined,
-    });
+    if (!customer.id) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message:
+          "This email already has billing under another account. Sign in to that account to manage it.",
+      });
+    }
+    const session = await callPolar(
+      polarClient.customerSessions.create({
+        customerId: customer.id,
+        returnUrl: process.env.BETTER_AUTH_URL || undefined,
+      }),
+    );
 
+    customerStates.forget(ctx.auth.user.id);
     return { url: session.customerPortalUrl };
   }),
 
@@ -36,6 +62,7 @@ export const billingRouter = createTRPCRouter({
       id: ctx.auth.user.id,
       email: ctx.auth.user.email,
       name: ctx.auth.user.name,
+      emailVerified: ctx.auth.user.emailVerified,
     });
     return state ?? null;
   }),
@@ -43,22 +70,29 @@ export const billingRouter = createTRPCRouter({
   checkout: protectedProcedure.mutation(async ({ ctx }) => {
     const customer = await requirePolarCustomer(ctx.auth.user);
 
-    if (hasActivePolarSubscription(customer)) {
-      const session = await polarClient.customerSessions.create({
-        customerId: customer.id,
-        returnUrl: process.env.BETTER_AUTH_URL || undefined,
-      });
+    if (customer.id && hasActivePolarSubscription(customer)) {
+      const session = await callPolar(
+        polarClient.customerSessions.create({
+          customerId: customer.id,
+          returnUrl: process.env.BETTER_AUTH_URL || undefined,
+        }),
+      );
       return { url: session.customerPortalUrl };
     }
 
-    const checkout = await polarClient.checkouts.create({
-      products: [POLAR_PRO_PRODUCT_ID],
-      customerId: customer.id,
-      customerEmail: ctx.auth.user.email,
-      successUrl: process.env.POLAR_SUCCESS_URL || undefined,
-      returnUrl: process.env.BETTER_AUTH_URL || undefined,
-    });
+    const checkout = await callPolar(
+      polarClient.checkouts.create({
+        products: [POLAR_PRO_PRODUCT_ID],
+        ...(customer.id
+          ? { customerId: customer.id }
+          : { externalCustomerId: ctx.auth.user.id }),
+        customerEmail: ctx.auth.user.email,
+        successUrl: process.env.POLAR_SUCCESS_URL || undefined,
+        returnUrl: process.env.BETTER_AUTH_URL || undefined,
+      }),
+    );
 
+    customerStates.forget(ctx.auth.user.id);
     return { url: checkout.url };
   }),
 });

@@ -1,12 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { PAGINATION } from "@/config/constants";
 import { CREDENTIAL_TYPES } from "@/features/credentials/config";
 import {
   createCredentialSchema,
   updateCredentialSchema,
 } from "@/features/credentials/schema";
 import prisma from "@/lib/db";
+import { containsText, listInput } from "@/lib/list-input";
+import { notFoundAs } from "@/trpc/errors";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
 import { storeCredentialValue } from "../lib/credential-value";
 import {
@@ -91,21 +92,30 @@ export const credentialsRouter = createTRPCRouter({
         });
       }
 
-      const usageCount = await prisma.node.count({
+      const workflows = await prisma.workflow.findMany({
         where: {
-          workflow: { userId: ctx.auth.user.id },
-          data: { path: ["credentialId"], equals: input.id },
+          userId: ctx.auth.user.id,
+          nodes: {
+            some: { data: { path: ["credentialId"], equals: input.id } },
+          },
         },
+        select: { name: true },
+        orderBy: { updatedAt: "desc" },
       });
 
-      if (usageCount > 0) {
+      if (workflows.length > 0) {
+        const names = workflows.slice(0, 3).map(({ name }) => `"${name}"`);
+        const others = workflows.length - names.length;
         throw new TRPCError({
           code: "CONFLICT",
-          message: `Credential is used by ${usageCount} workflow node${usageCount === 1 ? "" : "s"}`,
+          message: `This credential is used by ${names.join(", ")}${others > 0 ? ` and ${others} more` : ""}. Choose another credential there first.`,
         });
       }
 
-      await prisma.credential.delete({ where: { id: credential.id } });
+      await notFoundAs(
+        prisma.credential.delete({ where: { id: credential.id } }),
+        "Credential not found",
+      );
       return credential;
     }),
 
@@ -128,24 +138,11 @@ export const credentialsRouter = createTRPCRouter({
     }),
 
   getMany: protectedProcedure
-    .input(
-      z.object({
-        page: z.number().min(1).default(PAGINATION.DEFAULT_PAGE),
-        pageSize: z
-          .number()
-          .min(PAGINATION.MIN_PAGE_SIZE)
-          .max(PAGINATION.MAX_PAGE_SIZE)
-          .default(PAGINATION.DEFAULT_PAGE_SIZE),
-        search: z.string().default(""),
-      }),
-    )
+    .input(z.object(listInput))
     .query(async ({ ctx, input }) => {
       const where = {
         userId: ctx.auth.user.id,
-        name: {
-          contains: input.search,
-          mode: "insensitive" as const,
-        },
+        name: containsText(input.search),
       };
       const [items, totalCount] = await Promise.all([
         prisma.credential.findMany({

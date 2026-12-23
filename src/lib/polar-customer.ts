@@ -1,10 +1,11 @@
-import { cache } from "react";
 import { polarClient } from "@/lib/polar";
+import { createCustomerStateCache } from "@/lib/polar-state-cache";
 
-type PolarUser = {
+export type PolarUser = {
   id: string;
   email: string;
   name?: string | null;
+  emailVerified: boolean;
 };
 
 const isPolarNotFound = (error: unknown) => {
@@ -28,8 +29,7 @@ const findCustomerByEmail = async (email: string) => {
     email,
     limit: 1,
   });
-  const items =
-    "result" in page && page.result?.items ? page.result.items : [];
+  const items = "result" in page && page.result?.items ? page.result.items : [];
 
   return items[0] ?? null;
 };
@@ -52,7 +52,14 @@ const linkAndGetState = async (customerId: string, userId: string) => {
   }
 };
 
+const FREE_PLAN_STATE = { id: null, activeSubscriptions: [] };
+
+export const canAdoptCustomerByEmail = (user: { emailVerified: boolean }) =>
+  user.emailVerified;
+
 const adoptExistingCustomer = async (user: PolarUser) => {
+  if (!canAdoptCustomerByEmail(user)) return FREE_PLAN_STATE;
+
   const existing = await findCustomerByEmail(user.email);
   if (!existing) return null;
 
@@ -63,7 +70,14 @@ const adoptExistingCustomer = async (user: PolarUser) => {
   return getStateByCustomerId(existing.id);
 };
 
-export async function getPolarCustomerState(user: PolarUser) {
+type CustomerState = Pick<
+  Awaited<ReturnType<typeof polarClient.customers.getStateExternal>>,
+  "activeSubscriptions"
+> & { id: string | null };
+
+const loadCustomerState = async (
+  user: PolarUser,
+): Promise<CustomerState | null> => {
   try {
     return await polarClient.customers.getStateExternal({
       externalId: user.id,
@@ -98,12 +112,27 @@ export async function getPolarCustomerState(user: PolarUser) {
     console.warn("[polar] customer adopt failed", error);
     return null;
   }
-}
-
-export const ensurePolarCustomer = cache(async (user: PolarUser) => {
-  return getPolarCustomerState(user);
-});
+};
 
 export const hasActivePolarSubscription = (
-  customer: Awaited<ReturnType<typeof getPolarCustomerState>>,
+  customer: Pick<CustomerState, "activeSubscriptions"> | null,
 ) => Boolean(customer?.activeSubscriptions?.length);
+
+export const customerStates = createCustomerStateCache(
+  loadCustomerState,
+  hasActivePolarSubscription,
+);
+
+export const getPolarCustomerState = (user: PolarUser) =>
+  customerStates.get(user);
+
+export const hasActivePlan = async (
+  user: PolarUser,
+): Promise<"active" | "inactive" | "unknown"> => {
+  if (!process.env.POLAR_ACCESS_TOKEN) return "inactive";
+
+  const state = await customerStates.get(user, { recheckInactive: true });
+
+  if (!state) return "unknown";
+  return hasActivePolarSubscription(state) ? "active" : "inactive";
+};

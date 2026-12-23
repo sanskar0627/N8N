@@ -7,8 +7,6 @@ const globalForPrisma = global as unknown as {
 };
 
 const readDatabaseUrl = () => {
-  // Bracket access so Next.js does not inline DATABASE_URL at build time.
-  // biome-ignore lint/complexity/useLiteralKeys: keep runtime env lookup
   const raw = process.env["DATABASE_URL"] ?? "";
   return raw.trim().replace(/^['"]+|['"]+$/g, "");
 };
@@ -41,12 +39,14 @@ const createPool = () => {
         : undefined,
     max: 10,
     connectionTimeoutMillis: 15_000,
+    idleTimeoutMillis: 60_000,
+    keepAlive: true,
   });
 };
 
-const pool = createPool();
-const adapter = new PrismaPg(pool);
-const prisma = globalForPrisma.prisma || new PrismaClient({ adapter });
+const prisma =
+  globalForPrisma.prisma ||
+  new PrismaClient({ adapter: new PrismaPg(createPool()) });
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
