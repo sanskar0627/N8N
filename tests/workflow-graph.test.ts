@@ -31,14 +31,14 @@ test("names the problem with a canvas that cannot be saved", () => {
   const problem = (...nodes: ReturnType<typeof node>[]) =>
     findGraphProblem(nodes) ?? "";
 
-  assert.match(problem(), /no nodes/);
-  assert.match(problem(node("a", "toString")), /Invalid node type/);
+  assert.match(problem(), /Add a step/);
+  assert.match(problem(node("a", "toString")), /not a step/);
   assert.match(
     problem(
       node("a", NodeType.MANUAL_TRIGGER),
       node("a", NodeType.MANUAL_TRIGGER),
     ),
-    /share the same id/,
+    /got mixed up/,
   );
   assert.match(
     problem(node("a", NodeType.HTTP_REQUEST, { variableName: "9 lives" })),
@@ -49,7 +49,7 @@ test("names the problem with a canvas that cannot be saved", () => {
       node("a", NodeType.HTTP_REQUEST, { variableName: "x" }),
       node("b", NodeType.HTTP_REQUEST, { variableName: "x" }),
     ),
-    /Duplicates: x/,
+    /Used twice: x/,
   );
   assert.match(
     problem(node("a", NodeType.GEMINI, { userPrompt: "x".repeat(300_000) })),

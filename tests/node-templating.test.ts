@@ -3,6 +3,7 @@ import test from "node:test";
 import { resolveTemplate } from "../src/features/executions/lib/template";
 import {
   buildContextFromVariables,
+  collectTemplateReferences,
   extractTemplateVariables,
 } from "../src/features/executions/lib/template-variables";
 import { findTemplateWarnings } from "../src/features/executions/lib/template-warnings";
@@ -193,4 +194,36 @@ test("allows a variable right before a closing JSON brace", () => {
     "order.id",
   ]);
   assert.equal(resolveTemplate("{{{a}}}", { a: "<b>" }), "<b>");
+});
+
+test("refuses templates that are slow to compile", () => {
+  for (const [template, reason] of [
+    ["{{#if a}}".repeat(1_000) + "{{/if}}".repeat(1_000), /too complex/],
+    ["{{a}} ".repeat(20_000), /too many/],
+    [`{{json ${"(json ".repeat(5_000)}a${")".repeat(5_000)}}}`, /too complex/],
+  ] as const) {
+    const startedAt = Date.now();
+    assert.throws(() => resolveTemplate(template, { a: 1 }), reason);
+    assert.throws(() => collectTemplateReferences(template), reason);
+    assert.ok(Date.now() - startedAt < 500);
+  }
+  const block = "{{#if a}}{{a}}{{/if}}".repeat(500);
+  assert.equal(resolveTemplate(block, { a: 1 }), "1".repeat(500));
+});
+
+test("prints numbers next to each other instead of adding them up", () => {
+  const context = { a: 1, b: 2, yes: true, list: [1, 2, 3], zero: 0 };
+  for (const [template, expected] of [
+    ["{{a}}{{b}}", "12"],
+    ["{{a}}{{b}}x", "12x"],
+    ["{{yes}}{{yes}}", "truetrue"],
+    ["{{#each list}}{{this}}{{@index}}{{/each}}", "102132"],
+    ["{{#if a}}{{a}}{{/if}}{{#if b}}{{b}}{{/if}}", "12"],
+    ["{{zero}}{{missing}}{{list}}", "01,2,3"],
+    ["{{{a}}}{{json b}}{{lookup list 0}}", "121"],
+    ["{{#if missing}}x{{else}}{{a}}{{b}}{{/if}}", "12"],
+    ["{{#with a}}{{this}}{{../b}}{{/with}}", "12"],
+  ]) {
+    assert.equal(resolveTemplate(template, context), expected, template);
+  }
 });

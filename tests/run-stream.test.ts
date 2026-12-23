@@ -137,3 +137,27 @@ test("shares one connection, and retries an error response with a limit", () => 
   stream.wake();
   assert.equal(sources.length, 7);
 });
+
+test("skipped steps stay skipped and a condition keeps its answer", () => {
+  const skipped = parseRunEvent(
+    '{"type":"node","executionId":"e","nodeId":"b","status":"skipped"}',
+  );
+  const answered = parseRunEvent(
+    '{"type":"node","executionId":"e","nodeId":"c","status":"success","branch":"no"}',
+  );
+  const odd = parseRunEvent(
+    '{"type":"node","executionId":"e","nodeId":"c","status":"success","branch":"x"}',
+  );
+  assert.ok(skipped && answered && odd);
+  assert.equal("branch" in odd, false);
+
+  const state = play([
+    run("e", "RUNNING"),
+    answered,
+    skipped,
+    step("e", "b", "loading"),
+    run("e", "SUCCESS"),
+  ]);
+  assert.equal(state.nodes.b.status, "skipped");
+  assert.equal(state.nodes.c.branch, "no");
+});

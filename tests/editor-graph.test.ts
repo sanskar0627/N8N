@@ -10,6 +10,7 @@ import {
   createEdge,
   getConnectionProblem,
   getRunBlocker,
+  pickBranch,
   SOURCE_HANDLE,
   TARGET_HANDLE,
 } from "../src/features/editor/lib/graph";
@@ -31,6 +32,7 @@ import {
   pickAnchor,
   planTrigger,
 } from "../src/features/editor/lib/placement";
+import { cleanEdges } from "../src/features/workflows/server/graph";
 import { NodeType } from "../src/generated/prisma/enums";
 
 const node = (
@@ -48,6 +50,7 @@ const chain = [
   node("b", NodeType.SLACK, 400, 0, {
     content: "{{a.status}}",
     variableName: "b",
+    credentialId: "c1",
   }),
 ];
 const links = [createEdge("t", "a"), createEdge("a", "b")];
@@ -196,9 +199,22 @@ test("suggests variable names that are free", () => {
 test("says what each step still needs", () => {
   assert.equal(getSetupProblem(NodeType.HTTP_REQUEST, {}), "Add a URL");
   assert.equal(getSetupProblem(NodeType.MANUAL_TRIGGER, {}), null);
+  const gemini = { userPrompt: "Hi", variableName: "g" };
+  assert.equal(getSetupProblem(NodeType.GEMINI, gemini), "Add a credential");
   assert.equal(
-    getSetupProblem(NodeType.GEMINI, { userPrompt: "Hi", variableName: "g" }),
+    getSetupProblem(NodeType.GEMINI, { ...gemini, credentialId: "c" }),
     null,
+  );
+  assert.equal(
+    getSetupProblem(NodeType.GEMINI, { ...gemini, hasStoredSecret: true }),
+    null,
+  );
+  assert.equal(
+    getSetupProblem(NodeType.HTTP_REQUEST, {
+      ...http,
+      headers: [{ key: "Authorization", value: "" }],
+    }),
+    "Add a value for the Authorization header",
   );
 
   assert.deepEqual(getNodeHints(chain, links), {});
@@ -209,4 +225,71 @@ test("says what each step still needs", () => {
     chain[2],
   ];
   assert.match(getNodeHints(renamed, links).b.message, /"a"/);
+});
+
+test("a condition keeps its Yes and No connections apart", () => {
+  const nodes = [
+    node("c", NodeType.CONDITION),
+    node("a", NodeType.SLACK, 200),
+    node("b", NodeType.SLACK, 400),
+  ];
+  const yes = createEdge("c", "a", "yes");
+  const connect = (sourceHandle: string | null, edges: Edge[]) =>
+    getConnectionProblem(
+      { source: "c", target: "a", sourceHandle },
+      nodes,
+      edges,
+    );
+
+  assert.match(connect("yes", [yes]) ?? "", /already/);
+  assert.equal(connect("no", [yes]), null);
+  assert.equal(pickBranch(nodes[0], []), "yes");
+  assert.equal(pickBranch(nodes[0], [yes]), "no");
+  assert.equal(pickBranch(nodes[0], [yes, createEdge("c", "b", "no")]), "yes");
+  assert.equal(pickBranch(nodes[1], []), null);
+
+  const both = [yes, createEdge("c", "a", "no")];
+  const { edges } = normalizeCanvas("w", {
+    nodes,
+    edges: [...both, { ...yes, id: "again" }, createEdge("a", "b", "no")],
+  });
+  assert.deepEqual(
+    edges.map((edge) => edge.sourceHandle),
+    ["yes", "no", SOURCE_HANDLE],
+  );
+  assert.equal(new Set(edges.map((edge) => edge.id)).size, 3);
+  assert.notEqual(
+    getCanvasFingerprint({ nodes, edges: [both[0]] }),
+    getCanvasFingerprint({ nodes, edges: [both[1]] }),
+  );
+
+  const [top, bottom] = (["yes", "no"] as const).map((branch) =>
+    getPositionAfter(nodes[0], [nodes[0]], branch),
+  );
+  assert.ok(top.y < 0 && bottom.y > 0);
+});
+
+test("saves each condition output once", () => {
+  const nodes = [
+    { id: "c", type: NodeType.CONDITION, position: { x: 0, y: 0 } },
+    { id: "a", type: NodeType.SLACK, position: { x: 0, y: 0 } },
+  ];
+  const edge = (source: string, target: string, sourceHandle?: string) => ({
+    source,
+    target,
+    sourceHandle,
+    targetHandle: "target-1",
+  });
+  const saved = cleanEdges(nodes, [
+    edge("c", "a", "yes"),
+    edge("c", "a", "no"),
+    edge("c", "a", "main"),
+    edge("c", "a"),
+    edge("a", "c", "source-1"),
+    edge("a", "c"),
+  ]);
+  assert.deepEqual(
+    saved.map((connection) => connection.fromOutput),
+    ["yes", "no", "source-1", "main"],
+  );
 });

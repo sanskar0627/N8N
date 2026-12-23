@@ -129,7 +129,11 @@ test("checks IP literals in URLs, including bracketed IPv6", async () => {
     "http://0x7f.1/",
     "http://localhost./",
   ]) {
-    await assert.rejects(() => assertSafeHttpUrl(url), /not allowed/, url);
+    await assert.rejects(
+      () => assertSafeHttpUrl(url),
+      /address is private/,
+      url,
+    );
   }
   const { addresses } = await assertSafeHttpUrl("http://[2606:4700::1111]/");
   assert.deepEqual(addresses, [{ address: "2606:4700::1111", family: 6 }]);

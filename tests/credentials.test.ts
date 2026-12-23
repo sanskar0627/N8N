@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getCredentialTypeForAiNode } from "../src/features/credentials/config";
+import { getCredentialTypeForNode } from "../src/features/credentials/config";
 import {
-  collectAiCredentialRefs,
-  findInvalidAiCredentialRef,
+  collectNodeCredentialRefs,
+  findInvalidNodeCredentialRef,
 } from "../src/features/credentials/lib/ai-credentials";
-import { hydrateAiNodeData } from "../src/features/credentials/lib/hydrate-ai-node-data";
+import { hydrateNodeData } from "../src/features/credentials/lib/hydrate-ai-node-data";
 import {
   createCredentialSchema,
   updateCredentialSchema,
@@ -15,15 +15,15 @@ import { encrypt } from "../src/lib/encryption";
 
 test("maps each AI node to the matching reusable credential type", () => {
   assert.equal(
-    getCredentialTypeForAiNode(NodeType.OPENAI),
+    getCredentialTypeForNode(NodeType.OPENAI),
     CredentialType.OPENROUTER,
   );
   assert.equal(
-    getCredentialTypeForAiNode(NodeType.ANTHROPIC),
+    getCredentialTypeForNode(NodeType.ANTHROPIC),
     CredentialType.ANTHROPIC,
   );
   assert.equal(
-    getCredentialTypeForAiNode(NodeType.GEMINI),
+    getCredentialTypeForNode(NodeType.GEMINI),
     CredentialType.GEMINI,
   );
 });
@@ -57,7 +57,7 @@ test("validates credential create and update payloads", () => {
 
 test("collects only AI node credential references", () => {
   assert.deepEqual(
-    collectAiCredentialRefs([
+    collectNodeCredentialRefs([
       { type: NodeType.HTTP_REQUEST, data: { credentialId: "ignored" } },
       { type: NodeType.OPENAI, data: { credentialId: "cred_openai" } },
       { type: NodeType.GEMINI, data: { credentialId: "" } },
@@ -71,22 +71,22 @@ test("collects only AI node credential references", () => {
 });
 
 test("rejects missing or mismatched credentials on AI nodes", () => {
-  const refs = collectAiCredentialRefs([
+  const refs = collectNodeCredentialRefs([
     { type: NodeType.OPENAI, data: { credentialId: "cred_openai" } },
   ]);
 
   assert.equal(
-    findInvalidAiCredentialRef(refs, [
+    findInvalidNodeCredentialRef(refs, [
       { id: "cred_openai", type: CredentialType.ANTHROPIC },
     ]),
-    "Credential type does not match this node",
+    "This credential is for a different service. Pick another one.",
   );
   assert.equal(
-    findInvalidAiCredentialRef(refs, []),
-    "Selected credential was not found",
+    findInvalidNodeCredentialRef(refs, []),
+    "The credential used by a step was deleted. Pick another one.",
   );
   assert.equal(
-    findInvalidAiCredentialRef(refs, [
+    findInvalidNodeCredentialRef(refs, [
       { id: "cred_openai", type: CredentialType.OPENROUTER },
     ]),
     null,
@@ -98,7 +98,7 @@ test("decrypts encrypted credentials while hydrating AI nodes", async () => {
   process.env.ENCRYPTION_KEY = "m9m-test-encryption-key";
 
   try {
-    const hydrated = await hydrateAiNodeData(
+    const hydrated = await hydrateNodeData(
       {
         nodeType: NodeType.OPENAI,
         userId: "user_1",
@@ -121,7 +121,7 @@ test("decrypts encrypted credentials while hydrating AI nodes", async () => {
 });
 
 test("hydrates AI node data from a saved credential", async () => {
-  const hydrated = await hydrateAiNodeData(
+  const hydrated = await hydrateNodeData(
     {
       nodeType: NodeType.OPENAI,
       userId: "user_1",
@@ -142,7 +142,7 @@ test("hydrates AI node data from a saved credential", async () => {
 });
 
 test("keeps an existing inline api key and skips credential lookup", async () => {
-  const hydrated = await hydrateAiNodeData(
+  const hydrated = await hydrateNodeData(
     {
       nodeType: NodeType.ANTHROPIC,
       userId: "user_1",
@@ -162,7 +162,7 @@ test("keeps an existing inline api key and skips credential lookup", async () =>
 test("fails closed when a selected credential is missing", async () => {
   await assert.rejects(
     () =>
-      hydrateAiNodeData(
+      hydrateNodeData(
         {
           nodeType: NodeType.GEMINI,
           userId: "user_1",
@@ -170,6 +170,6 @@ test("fails closed when a selected credential is missing", async () => {
         },
         async () => null,
       ),
-    /Credential not found or incompatible with this node/,
+    /credential for this step was deleted/,
   );
 });

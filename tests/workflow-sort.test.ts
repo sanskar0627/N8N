@@ -3,7 +3,10 @@ import test from "node:test";
 import { reachableFrom, topologicalSort } from "../src/inngest/utils";
 
 const node = (id: string) => ({ id });
-const conn = (fromNodeId: string, toNodeId: string) => ({ fromNodeId, toNodeId });
+const conn = (fromNodeId: string, toNodeId: string) => ({
+  fromNodeId,
+  toNodeId,
+});
 
 test("runs the trigger before connected actions", () => {
   const sorted = topologicalSort(

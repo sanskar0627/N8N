@@ -10,6 +10,7 @@ import {
   type StatusMessage,
   subscribeToWorkflow,
 } from "../src/features/executions/lib/status-bus";
+import { executeWorkflow } from "../src/inngest/functions";
 import prisma from "../src/lib/db";
 
 const testDatabase = process.env.TEST_DATABASE_URL;
@@ -20,7 +21,7 @@ const userId = `test-${process.pid}-${Date.now()}`;
 
 const createWorkflow = async (
   nodes: Array<{ key: string; type: string; data?: object }>,
-  connections: Array<[string, string]>,
+  connections: Array<[string, string, string?]>,
 ) => {
   await prisma.user.upsert({
     where: { id: userId },
@@ -40,10 +41,11 @@ const createWorkflow = async (
     })),
   });
   await prisma.connection.createMany({
-    data: connections.map(([from, to]) => ({
+    data: connections.map(([from, to, fromOutput]) => ({
       workflowId: id,
       fromNodeId: nodeId(from),
       toNodeId: nodeId(to),
+      ...(fromOutput ? { fromOutput } : {}),
     })),
   });
   return { id, nodeId };
@@ -139,7 +141,8 @@ test(
     const row = await prisma.execution.findUniqueOrThrow({
       where: { id: executionId },
     });
-    const error = "HTTP Request node: Endpoint host is not allowed.";
+    const error =
+      "HTTP Request step: This address is private, so it can't be reached from here.";
     assert.equal(row.status, "FAILED");
     assert.equal(row.error, error);
     assert.deepEqual(row.output, {
@@ -174,3 +177,174 @@ test("run survives the workflow being deleted", options, async () => {
   await prisma.workflow.delete({ where: { id } });
   await run();
 });
+
+const check = (name: string, value: string, compare: string) => ({
+  key: name,
+  type: "CONDITION",
+  data: {
+    variableName: name,
+    match: "all",
+    rules: [{ value, operator: "is", compare }],
+  },
+});
+
+const runAndRead = async (
+  workflow: Awaited<ReturnType<typeof createWorkflow>>,
+  initialData = {},
+) => {
+  const statuses = new Map<string, string>();
+  const unsubscribe = subscribeToWorkflow(workflow.id, (event) => {
+    if (event.type === "node") {
+      const key = event.nodeId.slice(workflow.id.length + 1);
+      statuses.set(key, event.branch ?? event.status);
+    }
+  });
+  const { executionId, run } = await startWorkflowDirect(
+    workflow.id,
+    undefined,
+    { initialData },
+  );
+  await run();
+  unsubscribe();
+  const row = await prisma.execution.findUniqueOrThrow({
+    where: { id: executionId },
+  });
+  return { row, statuses: Object.fromEntries(statuses) };
+};
+
+test("nested conditions run one path and join once", options, async () => {
+  const workflow = await createWorkflow(
+    [
+      { key: "t", type: "MANUAL_TRIGGER" },
+      check("outer", "{{plan}}", "PRO"),
+      check("inner", "{{seats}}", "5.0"),
+      check("unpaid", "{{plan}}", "free"),
+      check("join", "{{inner.matched}}", "no"),
+    ],
+    [
+      ["t", "outer", "main"],
+      ["outer", "inner", "yes"],
+      ["outer", "unpaid", "no"],
+      ["inner", "join", "yes"],
+      ["inner", "join", "no"],
+      ["unpaid", "join", "yes"],
+    ],
+  );
+
+  const paid = await runAndRead(workflow, { plan: "pro", seats: 7 });
+  assert.equal(paid.row.status, "SUCCESS");
+  assert.deepEqual(paid.statuses, {
+    t: "success",
+    outer: "yes",
+    inner: "no",
+    unpaid: "skipped",
+    join: "yes",
+  });
+  assert.deepEqual(paid.row.output, {
+    plan: "pro",
+    seats: 7,
+    outer: { result: true, matched: "yes" },
+    inner: { result: false, matched: "no" },
+    join: { result: true, matched: "yes" },
+    _skipped: ["unpaid"],
+  });
+
+  const other = await runAndRead(workflow, { plan: "team" });
+  assert.equal(other.row.status, "SUCCESS");
+  assert.deepEqual(other.statuses, {
+    t: "success",
+    outer: "no",
+    inner: "skipped",
+    unpaid: "no",
+    join: "skipped",
+  });
+});
+
+test("a failure on the chosen path fails the run", options, async () => {
+  const workflow = await createWorkflow(
+    [
+      { key: "t", type: "MANUAL_TRIGGER" },
+      check("c", "a", "a"),
+      { key: "bad", type: "SLACK", data: { variableName: "bad" } },
+      { key: "other", type: "SLACK", data: { variableName: "other" } },
+    ],
+    [
+      ["t", "c"],
+      ["c", "bad", "yes"],
+      ["c", "other", "no"],
+    ],
+  );
+  const { row, statuses } = await runAndRead(workflow);
+  assert.equal(row.status, "FAILED");
+  assert.deepEqual(statuses, {
+    t: "success",
+    c: "yes",
+    bad: "error",
+    other: "skipped",
+  });
+  assert.deepEqual((row.output as { _skipped: string[] })._skipped, ["other"]);
+});
+
+test(
+  "the queued engine follows the same path when steps are replayed",
+  options,
+  async () => {
+    const workflow = await createWorkflow(
+      [
+        { key: "t", type: "MANUAL_TRIGGER" },
+        check("c", "{{plan}}", "pro"),
+        check("yes", "a", "a"),
+        check("no", "a", "a"),
+        check("join", "{{no.matched}}", "yes"),
+      ],
+      [
+        ["t", "c"],
+        ["c", "yes", "yes"],
+        ["c", "no", "no"],
+        ["yes", "join", "yes"],
+        ["no", "join", "yes"],
+      ],
+    );
+    const saved = new Map<string, unknown>();
+    let pause = () => {};
+    const step = {
+      run: async (id: string, work: () => unknown) => {
+        if (saved.has(id)) return saved.get(id);
+        const result = await work();
+        saved.set(id, JSON.parse(JSON.stringify(result ?? null)));
+        pause();
+        return new Promise(() => {});
+      },
+    };
+    const { fn } = executeWorkflow as unknown as {
+      fn: (input: object) => Promise<{ executionId: string }>;
+    };
+    const event = {
+      id: `replay-${workflow.id}`,
+      data: { workflowId: workflow.id, initialData: { plan: "free" } },
+    };
+
+    const replay = async (): Promise<string> => {
+      const paused = new Promise<null>((resolve) => {
+        pause = () => resolve(null);
+      });
+      const finished = await Promise.race([fn({ event, step }), paused]);
+      return finished?.executionId ?? replay();
+    };
+    const { status, output } = await prisma.execution.findUniqueOrThrow({
+      where: { id: await replay() },
+    });
+    assert.equal(status, "SUCCESS");
+    assert.deepEqual(output, {
+      plan: "free",
+      c: { result: false, matched: "no" },
+      no: { result: true, matched: "yes" },
+      join: { result: true, matched: "yes" },
+      _skipped: ["yes"],
+    });
+    assert.equal(
+      [...saved.keys()].some((id) => /-yes$|^fail/.test(id)),
+      false,
+    );
+  },
+);

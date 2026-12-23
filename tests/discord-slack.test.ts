@@ -131,7 +131,7 @@ test("collects Discord and Slack credential references", () => {
       { id: "cred_slack", type: CredentialType.ANTHROPIC },
       { id: "cred_openai", type: CredentialType.OPENROUTER },
     ]),
-    "Credential type does not match this node",
+    "This credential is for a different service. Pick another one.",
   );
 });
 
@@ -175,6 +175,6 @@ test("rejects an unsafe webhook credential during hydration", async () => {
         },
         async () => ({ value: "https://evil.example/hook" }),
       ),
-    /Credential webhook URL is invalid/,
+    /webhook URL in this credential is not valid/,
   );
 });

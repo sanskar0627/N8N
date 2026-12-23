@@ -38,19 +38,19 @@ test("blocks localhost-style hostnames before DNS", () => {
 test("rejects unsafe HTTP endpoints", async () => {
   await assert.rejects(
     () => assertSafeHttpUrl("file:///etc/passwd"),
-    /must use HTTP or HTTPS/,
+    /must start with http/,
   );
   await assert.rejects(
     () => assertSafeHttpUrl("http://127.0.0.1/admin"),
-    /host is not allowed/,
+    /address is private/,
   );
   await assert.rejects(
     () => assertSafeHttpUrl("http://localhost/health"),
-    /host is not allowed/,
+    /address is private/,
   );
   await assert.rejects(
     () => assertSafeHttpUrl("https://user:pass@example.com"),
-    /must not include credentials/,
+    /must not include a user name/,
   );
 });
 
