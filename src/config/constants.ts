@@ -6,3 +6,6 @@ export const PAGINATION = {
 };
 
 export const FREE_WORKFLOW_LIMIT = 3;
+
+export const FREE_SCHEDULE_LIMIT = 5;
+export const PRO_SCHEDULE_LIMIT = 50;

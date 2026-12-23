@@ -4,6 +4,7 @@ services:
     build: .
     container_name: m9m-app
     restart: unless-stopped
+    stop_grace_period: 60s
     env_file: .env
     dns:
       - 8.8.8.8

@@ -20,7 +20,7 @@ services:
   schema:
     build:
       context: .
-      target: builder
+      target: deps
     command: npx prisma db push
     environment:
       DATABASE_URL: postgresql://m9m:m9m@db:5432/m9m

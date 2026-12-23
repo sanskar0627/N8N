@@ -9,6 +9,12 @@ export async function register() {
     for (const problem of findEnvProblems(process.env)) {
       console.error(`[config] ${problem}`);
     }
+    if (process.env.NEXT_PHASE !== "phase-production-build") {
+      const { startScheduler } = await import(
+        "./features/triggers/lib/scheduler"
+      );
+      startScheduler();
+    }
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {

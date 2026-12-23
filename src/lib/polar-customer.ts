@@ -78,6 +78,8 @@ type CustomerState = Pick<
 const loadCustomerState = async (
   user: PolarUser,
 ): Promise<CustomerState | null> => {
+  if (!process.env.POLAR_ACCESS_TOKEN) return null;
+
   try {
     return await polarClient.customers.getStateExternal({
       externalId: user.id,

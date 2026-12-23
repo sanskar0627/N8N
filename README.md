@@ -45,10 +45,11 @@
 
 | Category | Nodes |
 | --- | --- |
-| **Triggers** | Manual, Google Forms, Stripe |
+| **Triggers** | Manual, Schedule, Webhook, GitHub, Google Forms, Stripe |
 | **AI Models** | Gemini, Anthropic Claude, OpenAI and others (via OpenRouter) |
 | **Tools** | HTTP Request |
-| **Messaging** | Discord, Slack |
+| **Decisions** | Condition (continue on Yes or No) |
+| **Messaging** | Discord, Slack, Telegram, Email (via Resend) |
 
 ## Tech stack
 
@@ -115,10 +116,11 @@ AI provider keys and webhook URLs are stored in the in-app credentials vault, no
 
 ## How a run works
 
-1. A trigger (manual, Google Form, or Stripe webhook) starts execution.
+1. A trigger starts execution: a click, a schedule, a webhook, GitHub, a Google Form, or Stripe. Schedules run inside the app, need no extra service, and catch up on a run missed by up to 15 minutes.
 2. Nodes execute in topological order with a 60s timeout per node.
 3. Each node writes into a shared context using Handlebars templates (`{{myRequest.httpResponse.data}}`).
-4. The final context is redacted (secrets stripped) and stored on the Execution record.
+4. A Condition sends the run down its Yes or No path. Steps on the other path are marked as skipped, and a step where both paths meet runs once.
+5. The final context is redacted (secrets stripped) and stored on the Execution record.
 
 Individual nodes can also be tested directly from the editor without running the full workflow.
 
@@ -148,7 +150,7 @@ src/features/
   credentials/          Encrypted credential vault
   editor/               Canvas, header, execute / test
   executions/           Node executors, HTTP safety, run history
-  triggers/             Manual, Google Forms, Stripe
+  triggers/             Manual, schedule, webhook, GitHub, Google Forms, Stripe
   subscriptions/        Polar billing
   workflows/            Workflow CRUD and tRPC routers
 src/inngest/            Durable functions

@@ -3,7 +3,6 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import superjson from "superjson";
 import { auth } from "@/lib/auth";
-import { hasActivePlan } from "@/lib/polar-customer";
 import { publicErrorMessage, toPublicError } from "./errors";
 
 type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
@@ -58,21 +57,3 @@ export const protectedProcedure = baseProcedure.use(async ({ ctx, next }) => {
 
   return next({ ctx: { ...ctx, auth: session } });
 });
-
-export const premiumProcedure = protectedProcedure.use(
-  async ({ ctx, next }) => {
-    const plan = await hasActivePlan(ctx.auth.user);
-
-    if (plan !== "active") {
-      throw new TRPCError({
-        code: plan === "unknown" ? "SERVICE_UNAVAILABLE" : "FORBIDDEN",
-        message:
-          plan === "unknown"
-            ? "We could not check your plan right now. Try again in a moment."
-            : "Active subscription required",
-      });
-    }
-
-    return next({ ctx });
-  },
-);

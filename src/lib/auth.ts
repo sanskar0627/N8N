@@ -1,6 +1,7 @@
 import { checkout, polar, portal } from "@polar-sh/better-auth";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { getIP } from "better-auth/api";
 
 import prisma from "@/lib/db";
 import { POLAR_PRO_PRODUCT_ID, polarClient } from "./polar";
@@ -34,6 +35,22 @@ const trustedProxies = () => [
     .filter(Boolean),
 ];
 
+const ipAddress = { trustedProxies: trustedProxies() };
+
+const SHARED_SIGN_IN_LIMIT = { window: 10, max: 100 };
+
+type RateLimit = { window: number; max: number };
+
+export const limitWithoutVisitorIp = (
+  request: Request,
+  perVisitor: RateLimit,
+): RateLimit | false => {
+  if (getIP(request, { advanced: { ipAddress } })) return perVisitor;
+  return new URL(request.url).pathname.includes("/sign-")
+    ? SHARED_SIGN_IN_LIMIT
+    : false;
+};
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
@@ -45,8 +62,9 @@ export const auth = betterAuth({
   socialProviders: configuredProviders(),
   onAPIError: { errorURL: "/login" },
   advanced: {
-    ipAddress: { trustedProxies: trustedProxies() },
+    ipAddress,
   },
+  rateLimit: { customRules: { "/**": limitWithoutVisitorIp } },
   account: {
     accountLinking: {
       enabled: true,
