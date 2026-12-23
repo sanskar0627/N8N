@@ -51,7 +51,7 @@ export function TRPCReactProvider(
     return createTRPCClient<AppRouter>({
       links: [
         splitLink({
-          condition: ({ path }) => path.startsWith("billing."),
+          condition: ({ path }) => /^(?:ai|billing|stepOptions)\./.test(path),
           true: httpLink(linkOptions),
           false: httpBatchLink(linkOptions),
         }),
