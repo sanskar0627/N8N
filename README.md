@@ -148,6 +148,7 @@ docker run --env-file .env -p 3000:3000 m9m
 
 `docker run --env-file` keeps quotes as part of the value, so leave them out of `.env`.
 
+- To update a server that runs `docker-compose.prod.yml`: `git pull --ff-only && bash scripts/deploy.sh you@example.com`. It backs up the database, updates its structure, starts the new version and goes back to the old one if the new one is not healthy. The email is the owner account, which gets Pro for free.
 - Apply schema changes with `npx prisma db push` before starting a new version.
 - `GET /api/health` answers while the server is up. `GET /api/health?db=1` also checks the database and returns 503 when it cannot be reached.
 - The Telegram trigger registers itself with Telegram at `BETTER_AUTH_URL`, so that has to be a public https address.
