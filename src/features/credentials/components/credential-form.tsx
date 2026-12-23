@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2Icon } from "lucide-react";
+import { ExternalLinkIcon, Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
@@ -54,6 +54,27 @@ interface CredentialFormProps {
   onCancel?: () => void;
 }
 
+const SecretHelp = ({ type }: { type: CredentialType }) => {
+  const { steps, linkLabel, url } = getSecretHelp(type);
+
+  return (
+    <div className="space-y-1.5 rounded-md bg-muted/60 p-3 text-sm">
+      <p className="font-medium">Where do I find this?</p>
+      <p className="text-muted-foreground">{steps}</p>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1.5 rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        {linkLabel}
+        <ExternalLinkIcon aria-hidden className="size-3.5" />
+        <span className="sr-only">(opens in a new tab)</span>
+      </a>
+    </div>
+  );
+};
+
 export const CredentialForm = ({
   initialData,
   defaultType,
@@ -83,7 +104,6 @@ export const CredentialForm = ({
   const { dirtyFields } = form.formState;
   const selectedType = form.watch("type");
   const selectedConfig = CREDENTIAL_CONFIG[selectedType];
-  const secretHelp = getSecretHelp(selectedType);
 
   const { data: sameService } = useCredentialsByType(selectedType, !isEditing);
   const hasOwnName = isEditing || Boolean(dirtyFields.name);
@@ -185,7 +205,7 @@ export const CredentialForm = ({
           name="value"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{secretHelp.label}</FormLabel>
+              <FormLabel>{getSecretHelp(selectedType).label}</FormLabel>
               <FormControl>
                 <SecretInput
                   label="value"
@@ -201,10 +221,10 @@ export const CredentialForm = ({
                 />
               </FormControl>
               <FormDescription>
-                {secretHelp.where} It's encrypted when saved and never shown
-                again.
+                Encrypted when saved and never shown again.
               </FormDescription>
               <FormMessage />
+              <SecretHelp type={selectedType} />
             </FormItem>
           )}
         />
@@ -241,7 +261,7 @@ export const CredentialForm = ({
           </Button>
           <Button type="submit" disabled={isPending}>
             {isPending && <Loader2Icon className="size-4 animate-spin" />}
-            {isEditing ? "Save changes" : "Create credential"}
+            {isEditing ? "Save changes" : "Connect"}
           </Button>
         </div>
       </form>

@@ -7,23 +7,19 @@ import {
 } from "@/features/credentials/schema";
 import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import { listTelegramChats } from "@/features/executions/lib/telegram";
+import { createRateLimiter } from "@/features/triggers/lib/rate-limit";
 import prisma from "@/lib/db";
-import { containsText, listInput } from "@/lib/list-input";
 import { notFoundAs } from "@/trpc/errors";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
+import { checkConnection } from "../lib/check-connection";
 import {
   readCredentialValue,
   storeCredentialValue,
 } from "../lib/credential-value";
 import { getCredentialValueProblem } from "../lib/token-format";
+import { credentialPublicSelect, getCredentialOverview } from "./overview";
 
-const credentialPublicSelect = {
-  id: true,
-  name: true,
-  type: true,
-  createdAt: true,
-  updatedAt: true,
-} as const;
+const allowCheck = createRateLimiter(20);
 
 export const credentialsRouter = createTRPCRouter({
   create: protectedProcedure
@@ -132,34 +128,35 @@ export const credentialsRouter = createTRPCRouter({
       return credential;
     }),
 
-  getMany: protectedProcedure
-    .input(z.object(listInput))
-    .query(async ({ ctx, input }) => {
-      const where = {
-        userId: ctx.auth.user.id,
-        name: containsText(input.search),
-      };
-      const [items, totalCount] = await Promise.all([
-        prisma.credential.findMany({
-          where,
-          select: credentialPublicSelect,
-          orderBy: { updatedAt: "desc" },
-          skip: (input.page - 1) * input.pageSize,
-          take: input.pageSize,
-        }),
-        prisma.credential.count({ where }),
-      ]);
-      const totalPages = Math.ceil(totalCount / input.pageSize);
+  getOverview: protectedProcedure.query(({ ctx }) =>
+    getCredentialOverview(ctx.auth.user.id),
+  ),
 
-      return {
-        items,
-        page: input.page,
-        pageSize: input.pageSize,
-        totalCount,
-        totalPages,
-        hasNextPage: input.page < totalPages,
-        hasPreviousPage: input.page > 1,
-      };
+  testConnection: protectedProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      if (!allowCheck(ctx.auth.user.id).allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "Too many tests in a row. Wait a minute and try again.",
+        });
+      }
+
+      const credential = await prisma.credential.findFirst({
+        where: { id: input.id, userId: ctx.auth.user.id },
+        select: { type: true, value: true },
+      });
+      if (!credential) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Credential not found",
+        });
+      }
+
+      return checkConnection(
+        credential.type,
+        readCredentialValue(credential.value),
+      );
     }),
 
   getByType: protectedProcedure

@@ -45,13 +45,11 @@ export const AddCredentialDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto motion-reduce:animate-none! sm:max-w-lg">
         <DialogHeader className="text-left">
-          <DialogTitle>
-            Add {CREDENTIAL_CONFIG[type].label} credential
-          </DialogTitle>
+          <DialogTitle>Connect {CREDENTIAL_CONFIG[type].label}</DialogTitle>
           <DialogDescription>
-            Save it once and reuse it in any workflow.
+            Save it once and use it in any workflow.
           </DialogDescription>
         </DialogHeader>
         <CredentialForm

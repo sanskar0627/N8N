@@ -1,4 +1,5 @@
 import { NonRetriableError } from "inngest";
+import { canUseStoredKey } from "@/features/executions/components/ai-node/config";
 import type { CredentialType, NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import {
@@ -6,6 +7,7 @@ import {
   isCredentialNodeType,
   isServiceNodeType,
   SERVICE_NODE_SECRET_FIELDS,
+  TRIGGER_NODE_CREDENTIAL_TYPES,
   WEBHOOK_NODE_CREDENTIAL_TYPES,
 } from "../config";
 import { readCredentialValue } from "./credential-value";
@@ -46,13 +48,20 @@ export const hydrateNodeData = async (
   },
   lookup: CredentialLookup = findCredential,
 ) => {
-  if (!isCredentialNodeType(nodeType)) {
+  if (
+    !isCredentialNodeType(nodeType) ||
+    nodeType in TRIGGER_NODE_CREDENTIAL_TYPES
+  ) {
     return data;
   }
 
   const secretField = secretFieldForNode(nodeType);
   const existingSecret = data[secretField];
-  if (typeof existingSecret === "string" && existingSecret.length > 0) {
+  if (
+    typeof existingSecret === "string" &&
+    existingSecret.length > 0 &&
+    canUseStoredKey(nodeType, data)
+  ) {
     return {
       ...data,
       [secretField]: readNodeSecret(existingSecret),
@@ -60,10 +69,11 @@ export const hydrateNodeData = async (
   }
 
   if (typeof data.credentialId !== "string" || data.credentialId.length === 0) {
-    return data;
+    const { [secretField]: _unusable, ...rest } = data;
+    return rest;
   }
 
-  const credentialType = getCredentialTypeForNode(nodeType);
+  const credentialType = getCredentialTypeForNode(nodeType, data);
   const credential = await lookup({
     id: data.credentialId,
     userId,

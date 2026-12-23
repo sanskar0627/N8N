@@ -6,23 +6,22 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { useDeferredValue } from "react";
 import { toast } from "sonner";
 import type { CredentialType } from "@/generated/prisma/enums";
 import { shouldRetryQuery } from "@/hooks/query-errors";
 import { useTRPC } from "@/trpc/client";
-import { useCredentialsParams } from "./use-credentials-params";
 
-export const useSuspenseCredentials = () => {
+export const useCredentialOverview = () => {
   const trpc = useTRPC();
-  const [params] = useCredentialsParams();
-  const deferredParams = useDeferredValue(params);
-  const query = useSuspenseQuery({
-    ...trpc.credentials.getMany.queryOptions(deferredParams),
+  return useSuspenseQuery({
+    ...trpc.credentials.getOverview.queryOptions(),
     retry: shouldRetryQuery,
-  });
+  }).data;
+};
 
-  return { data: query.data, isStale: deferredParams !== params };
+export const useTestConnection = () => {
+  const trpc = useTRPC();
+  return useMutation(trpc.credentials.testConnection.mutationOptions());
 };
 
 export const useSuspenseCredential = (id: string) => {
@@ -50,7 +49,7 @@ export const useCreateCredential = () => {
       onSuccess: (credential) => {
         toast.success(`Credential "${credential.name}" created`);
         queryClient.invalidateQueries(
-          trpc.credentials.getMany.queryOptions({}),
+          trpc.credentials.getOverview.pathFilter(),
         );
         queryClient.setQueryData(
           trpc.credentials.getByType.queryKey({ type: credential.type }),
@@ -81,7 +80,7 @@ export const useUpdateCredential = () => {
           trpc.credentials.getOne.queryOptions({ id: credential.id }),
         );
         queryClient.invalidateQueries(
-          trpc.credentials.getMany.queryOptions({}),
+          trpc.credentials.getOverview.pathFilter(),
         );
         queryClient.invalidateQueries(
           trpc.credentials.getByType.queryOptions({ type: credential.type }),
@@ -101,7 +100,7 @@ export const useRemoveCredential = () => {
       onSuccess: (credential) => {
         toast.success(`Credential "${credential.name}" deleted`);
         queryClient.invalidateQueries(
-          trpc.credentials.getMany.queryOptions({}),
+          trpc.credentials.getOverview.pathFilter(),
         );
         queryClient.invalidateQueries(
           trpc.credentials.getByType.queryOptions({ type: credential.type }),

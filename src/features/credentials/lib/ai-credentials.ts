@@ -8,6 +8,7 @@ import {
 export type NodeCredentialRef = {
   nodeType: CredentialNodeType;
   credentialId: string;
+  provider?: string;
 };
 
 type NodeLike = {
@@ -30,9 +31,11 @@ export const collectNodeCredentialRefs = (
       continue;
     }
 
+    const provider = node.data?.provider;
     refs.push({
       nodeType: node.type,
       credentialId,
+      ...(typeof provider === "string" ? { provider } : {}),
     });
   }
 
@@ -53,7 +56,7 @@ export const findInvalidNodeCredentialRef = (
       return "The credential used by a step was deleted. Pick another one.";
     }
 
-    if (credential.type !== getCredentialTypeForNode(ref.nodeType)) {
+    if (credential.type !== getCredentialTypeForNode(ref.nodeType, ref)) {
       return "This credential is for a different service. Pick another one.";
     }
   }

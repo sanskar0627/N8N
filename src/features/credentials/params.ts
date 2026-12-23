@@ -1,3 +1,3 @@
 import { listParams } from "@/hooks/list-params";
 
-export const credentialsParams = listParams;
+export const credentialsParams = { search: listParams.search };

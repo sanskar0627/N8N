@@ -7,3 +7,12 @@ export interface PublicCredential {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export interface SavedCredential extends PublicCredential {
+  workflowCount: number;
+}
+
+export interface ConnectionCheck {
+  status: "valid" | "rejected" | "unknown";
+  message: string;
+}

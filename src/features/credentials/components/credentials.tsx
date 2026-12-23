@@ -1,159 +1,190 @@
 "use client";
 
-import { KeyIcon } from "lucide-react";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
 import type React from "react";
 import {
-  EmptyView,
   EntityContainer,
-  EntityCreateButton,
   EntityHeader,
-  EntityItem,
-  EntityList,
-  EntityListSkeleton,
-  EntityPagination,
   EntitySearch,
   NoResultsView,
 } from "@/components/entity-components";
-import { RelativeTime } from "@/components/relative-time";
-import { CREDENTIAL_CONFIG } from "@/features/credentials/config";
-import {
-  useRemoveCredential,
-  useSuspenseCredentials,
-} from "@/features/credentials/hooks/use-credentials";
-import { useCredentialsParams } from "@/features/credentials/hooks/use-credentials-params";
-import type { PublicCredential } from "@/features/credentials/types";
+import { Skeleton } from "@/components/ui/skeleton";
+import { NodeIcon } from "@/features/editor/components/node-icon";
+import { getNodeDefinition } from "@/features/editor/lib/node-definitions";
 import { useEntitySearch } from "@/hooks/use-entity-search";
-import { usePageCorrection } from "@/hooks/use-page-correction";
+import { cn } from "@/lib/utils";
+import { useConnectionChecks } from "../hooks/use-connection-checks";
+import { useCredentialOverview } from "../hooks/use-credentials";
+import { useCredentialsParams } from "../hooks/use-credentials-params";
+import {
+  CREDENTIAL_SERVICE_GROUPS,
+  findServices,
+  type KeylessService,
+} from "../services";
+import { ServiceCard } from "./service-card";
+
+const GALLERY_GRID = "grid gap-x-3 gap-y-6 pb-4 @4xl:grid-cols-3";
+
+const CARD_COLUMNS =
+  "@xl:grid-cols-2 @4xl:grid-cols-3 @max-4xl:*:last:odd:col-span-full";
+
+const getSectionSpan = (serviceCount: number) =>
+  serviceCount > 1 ? "@4xl:col-span-full" : undefined;
+
+const Section = ({
+  title,
+  description,
+  className,
+  children,
+}: {
+  title: string;
+  description?: string;
+  className?: string;
+  children: React.ReactNode;
+}) => (
+  <section
+    aria-label={title}
+    className={cn("flex flex-col gap-2.5", className)}
+  >
+    <h2 className="text-sm font-medium text-muted-foreground">
+      {title}
+      {description && <span className="font-normal"> · {description}</span>}
+    </h2>
+    {children}
+  </section>
+);
+
+const KeylessServices = ({ services }: { services: KeylessService[] }) => (
+  <ul className="grid gap-x-4 rounded-lg border border-dashed px-4 py-2 @sm:grid-cols-2 @xl:grid-cols-3">
+    {services.map(({ type, name, benefit }) => (
+      <li key={type} className="flex items-center gap-3 py-1">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-card">
+          <NodeIcon icon={getNodeDefinition(type)?.icon ?? "globe"} size={16} />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-sm leading-5 font-medium">{name}</h3>
+          <p className="text-xs text-muted-foreground">{benefit}</p>
+        </div>
+      </li>
+    ))}
+  </ul>
+);
 
 export const CredentialsSearch = () => {
   const [params, setParams] = useCredentialsParams();
   const { searchValue, onSearchChange } = useEntitySearch({
     params,
-    setParams,
+    setParams: ({ search }) => setParams({ search }),
   });
 
   return (
     <EntitySearch
       value={searchValue}
       onChange={onSearchChange}
-      placeholder="Search credentials"
+      placeholder="Search by name"
     />
   );
 };
 
-export const CredentialsList = () => {
-  const { data, isStale } = useSuspenseCredentials();
-  const [params, setParams] = useCredentialsParams();
-  usePageCorrection(data, (page) => setParams({ page }));
+export const CredentialsGallery = () => {
+  const { credentials, hasMore } = useCredentialOverview();
+  const [{ search }, setParams] = useCredentialsParams();
+  const { checks, runCheck } = useConnectionChecks();
+  const { groups, keyless } = findServices(credentials, search);
+  const resultCount =
+    keyless.length + groups.flatMap(({ services }) => services).length;
 
   return (
-    <EntityList
-      items={data.items}
-      isStale={isStale}
-      getKey={(credential) => credential.id}
-      renderItem={(credential) => <CredentialItem data={credential} />}
-      emptyView={
-        data.totalCount > 0 ? (
-          <CredentialsLoading />
-        ) : params.search ? (
-          <NoResultsView
-            title={`No credentials match "${params.search}"`}
-            onClear={() => setParams({ search: "", page: 1 })}
-          />
-        ) : (
-          <CredentialsEmpty />
-        )
-      }
-    />
-  );
-};
-
-export const CredentialsHeader = () => (
-  <EntityHeader
-    title="Credentials"
-    description="Keys and links your steps use to reach other services"
-  />
-);
-
-export const CredentialsPagination = () => {
-  const { data, isStale } = useSuspenseCredentials();
-  const [, setParams] = useCredentialsParams();
-
-  return (
-    <EntityPagination
-      disabled={isStale}
-      totalPages={data.totalPages}
-      totalCount={data.totalCount}
-      noun="credential"
-      page={data.page}
-      onPageChange={(page) => setParams({ page }, { history: "push" })}
-    />
+    <>
+      <p aria-live="polite" className="sr-only">
+        {search &&
+          `${resultCount} ${resultCount === 1 ? "service matches" : "services match"} your search`}
+      </p>
+      {resultCount === 0 ? (
+        <NoResultsView
+          title={`Nothing matches "${search}"`}
+          onClear={() => setParams({ search: "" })}
+        />
+      ) : (
+        <div className={GALLERY_GRID}>
+          {groups.map(({ title, services }) => (
+            <Section
+              key={title}
+              title={title}
+              className={getSectionSpan(services.length)}
+            >
+              <ul
+                className={cn(
+                  "grid flex-1 gap-3",
+                  services.length > 1 && CARD_COLUMNS,
+                )}
+              >
+                {services.map((service) => (
+                  <li key={service.type} className="min-w-0">
+                    <ServiceCard
+                      service={service}
+                      checks={checks}
+                      onTest={runCheck}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ))}
+          {keyless.length > 0 && (
+            <Section
+              title="Works without a credential"
+              description="add these inside a workflow"
+              className="@4xl:col-span-2"
+            >
+              <KeylessServices services={keyless} />
+            </Section>
+          )}
+          {hasMore && (
+            <p className="text-sm text-muted-foreground @4xl:col-span-full">
+              Showing your {credentials.length} most recently updated
+              credentials.
+            </p>
+          )}
+        </div>
+      )}
+    </>
   );
 };
 
 export const CredentialsLoading = () => (
-  <EntityListSkeleton label="Loading credentials" />
+  <div aria-busy="true" aria-live="polite" className={GALLERY_GRID}>
+    <span className="sr-only">Loading credentials</span>
+    {CREDENTIAL_SERVICE_GROUPS.map(({ title, services }) => (
+      <div
+        key={title}
+        className={cn("space-y-2.5", getSectionSpan(services.length))}
+      >
+        <Skeleton className="h-5 w-20" />
+        <div className={cn("grid gap-3", services.length > 1 && CARD_COLUMNS)}>
+          {services.map(({ type }) => (
+            <Skeleton key={type} className="h-27 rounded-lg" />
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
 );
 
-export const CredentialsEmpty = () => {
-  const router = useRouter();
-  return (
-    <EmptyView
-      onNew={() => router.push("/credentials/new")}
-      icon={<KeyIcon className="size-6" />}
-      title="No credentials yet"
-      actionLabel="Add your first credential"
-      message="A credential lets your steps use Gemini, Slack and other services. Add it once and use it in any workflow."
-    />
-  );
-};
-
-const CredentialItem = ({ data }: { data: PublicCredential }) => {
-  const removeCredential = useRemoveCredential();
-  const config = CREDENTIAL_CONFIG[data.type];
-
-  return (
-    <EntityItem
-      href={`/credentials/${data.id}`}
-      title={data.name}
-      subtitle={
-        <>
-          {config.label} · Updated <RelativeTime value={data.updatedAt} />
-        </>
-      }
-      image={
-        <Image
-          src={config.icon}
-          alt=""
-          width={18}
-          height={18}
-          className="size-[18px] object-contain"
-        />
-      }
-      onRemove={() => removeCredential.mutateAsync({ id: data.id })}
-      removeDescription="You'll need the key again if you want to add it back. This can't be undone."
-      isRemoving={removeCredential.isPending || removeCredential.isSuccess}
-    />
-  );
-};
+const CredentialsHeader = () => (
+  <EntityHeader
+    title="Credentials"
+    description="Connect a service once, then use it in any workflow"
+  />
+);
 
 export const CredentialsContainer = ({
+  search,
   children,
-  pagination,
 }: {
+  search: React.ReactNode;
   children: React.ReactNode;
-  pagination: React.ReactNode;
 }) => (
-  <EntityContainer
-    header={<CredentialsHeader />}
-    search={<CredentialsSearch />}
-    action={
-      <EntityCreateButton label="New credential" href="/credentials/new" />
-    }
-    pagination={pagination}
-  >
-    {children}
+  <EntityContainer header={<CredentialsHeader />} search={search}>
+    <div className="@container flex flex-1 flex-col">{children}</div>
   </EntityContainer>
 );
