@@ -76,10 +76,12 @@ export const EntityContainer = ({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-col gap-3 border-b bg-background px-4 py-4 lg:flex-row lg:items-center lg:justify-between md:px-6">
         <div className="min-w-0">{header}</div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end">
-          {search}
-          {action}
-        </div>
+        {(search || action) && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:justify-end">
+            {search}
+            {action}
+          </div>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4 md:px-6 md:py-5">
         <div className="mx-auto flex h-full max-w-6xl flex-col">{children}</div>

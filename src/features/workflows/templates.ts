@@ -19,6 +19,11 @@ import type { WebhookMessageNodeType } from "@/features/executions/components/we
 import { type Branch, getBranch } from "@/features/executions/lib/branches";
 import type { ScheduleRule } from "@/features/triggers/components/schedule-trigger/schema";
 import { type CredentialType, NodeType } from "@/generated/prisma/enums";
+import {
+  TEMPLATE_GROUPS,
+  type TemplateGroupId,
+  type TemplateSummary,
+} from "./template-groups";
 
 export type TemplateStep = {
   id: string;
@@ -517,25 +522,29 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   },
 ];
 
-const TEMPLATE_GROUPS: { title: string; triggers: NodeType[] }[] = [
-  { title: "Run it yourself", triggers: [NodeType.MANUAL_TRIGGER] },
-  { title: "On a schedule", triggers: [NodeType.SCHEDULE_TRIGGER] },
-  {
-    title: "When someone fills in a form",
-    triggers: [NodeType.GOOGLE_FORM_TRIGGER],
-  },
-  { title: "When a payment happens", triggers: [NodeType.STRIPE_TRIGGER] },
-  {
-    title: "When another app has news",
-    triggers: [NodeType.GITHUB_TRIGGER, NodeType.WEBHOOK_TRIGGER],
-  },
-];
+export const GROUP_BY_TRIGGER: Partial<Record<NodeType, TemplateGroupId>> = {
+  [NodeType.MANUAL_TRIGGER]: "manual",
+  [NodeType.SCHEDULE_TRIGGER]: "schedule",
+  [NodeType.GOOGLE_FORM_TRIGGER]: "forms",
+  [NodeType.TYPEFORM_TRIGGER]: "forms",
+  [NodeType.STRIPE_TRIGGER]: "payments",
+  [NodeType.SHOPIFY_TRIGGER]: "payments",
+  [NodeType.WEBHOOK_TRIGGER]: "apps",
+  [NodeType.GITHUB_TRIGGER]: "apps",
+  [NodeType.GITLAB_TRIGGER]: "apps",
+  [NodeType.TELEGRAM_TRIGGER]: "apps",
+  [NodeType.RSS_TRIGGER]: "apps",
+  [NodeType.WORKFLOW_FAILED_TRIGGER]: "apps",
+};
+
+const getTemplateGroup = ({ steps }: WorkflowTemplate): TemplateGroupId =>
+  GROUP_BY_TRIGGER[steps[0].type] ?? "apps";
 
 export const getTemplateGroups = () =>
-  TEMPLATE_GROUPS.map(({ title, triggers }) => ({
+  TEMPLATE_GROUPS.map(({ id, title }) => ({
     title,
-    templates: WORKFLOW_TEMPLATES.filter(({ steps }) =>
-      triggers.includes(steps[0].type),
+    templates: WORKFLOW_TEMPLATES.filter(
+      (template) => getTemplateGroup(template) === id,
     ),
   }));
 
@@ -655,3 +664,17 @@ export const getTemplateIcons = ({ steps }: WorkflowTemplate) =>
       ? [{ id, icon: definition.icon, label: definition.label }]
       : [];
   });
+
+export const getTemplateSummaries = (): TemplateSummary[] => {
+  const summaries = WORKFLOW_TEMPLATES.map((template) => ({
+    id: template.id,
+    name: template.name,
+    benefit: template.benefit,
+    group: getTemplateGroup(template),
+    icons: getTemplateIcons(template),
+    needs: getTemplateNeeds(template),
+  }));
+  return TEMPLATE_GROUPS.flatMap(({ id }) =>
+    summaries.filter(({ group }) => group === id),
+  );
+};

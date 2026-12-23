@@ -9,7 +9,7 @@ export default function NotFound() {
       description="It may have been deleted, or it belongs to another account."
     >
       <Button variant="outline" asChild>
-        <Link href="/workflows">Go to workflows</Link>
+        <Link href="/home">Go to Home</Link>
       </Button>
     </MessagePage>
   );

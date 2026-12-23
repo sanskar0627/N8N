@@ -16,7 +16,7 @@ export default function NotFound() {
         description="The address may be wrong, or the page may have been removed."
       >
         <Button asChild>
-          <Link href="/workflows">Go to workflows</Link>
+          <Link href="/home">Go to Home</Link>
         </Button>
       </MessagePage>
     </main>

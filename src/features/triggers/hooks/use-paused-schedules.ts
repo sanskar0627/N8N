@@ -27,7 +27,12 @@ export const useRefreshPausedSchedules = () => {
   const queryClient = useQueryClient();
   return useCallback(
     () =>
-      queryClient.invalidateQueries(trpc.billing.pausedSchedules.queryFilter()),
+      Promise.all([
+        queryClient.invalidateQueries(
+          trpc.billing.pausedSchedules.queryFilter(),
+        ),
+        queryClient.invalidateQueries(trpc.account.shell.queryFilter()),
+      ]),
     [queryClient, trpc],
   );
 };

@@ -23,8 +23,10 @@ import { topologicalSort } from "@/inngest/utils";
 import prisma from "@/lib/db";
 import {
   getFileSizeProblem,
+  WORKFLOW_BUNDLE_FORMAT,
   WORKFLOW_FILE_FORMAT,
   WORKFLOW_FILE_VERSION,
+  type WorkflowBundle,
   type WorkflowFile,
 } from "../lib/workflow-file";
 import { attachOnlyCredentials, type NewWorkflow } from "./create-workflow";
@@ -359,16 +361,36 @@ export const buildWorkflowFile = ({
   };
 };
 
+const exportSelect = {
+  name: true,
+  nodes: { select: { id: true, type: true, position: true, data: true } },
+  connection: {
+    select: { fromNodeId: true, toNodeId: true, fromOutput: true },
+  },
+} as const;
+
+export const exportAllWorkflows = async (
+  userId: string,
+): Promise<WorkflowBundle> => {
+  const workflows = await prisma.workflow.findMany({
+    where: { userId, nodes: { some: { type: { not: NodeType.INITIAL } } } },
+    orderBy: { createdAt: "asc" },
+    select: exportSelect,
+  });
+  if (workflows.length === 0) {
+    throw refuse("There is nothing to download yet. Build a workflow first.");
+  }
+  return {
+    format: WORKFLOW_BUNDLE_FORMAT,
+    version: WORKFLOW_FILE_VERSION,
+    workflows: workflows.map(buildWorkflowFile),
+  };
+};
+
 export const exportWorkflow = async (userId: string, workflowId: string) => {
   const workflow = await prisma.workflow.findFirst({
     where: { id: workflowId, userId },
-    select: {
-      name: true,
-      nodes: { select: { id: true, type: true, position: true, data: true } },
-      connection: {
-        select: { fromNodeId: true, toNodeId: true, fromOutput: true },
-      },
-    },
+    select: exportSelect,
   });
   if (!workflow) {
     throw new TRPCError({ code: "NOT_FOUND", message: WORKFLOW_NOT_FOUND });

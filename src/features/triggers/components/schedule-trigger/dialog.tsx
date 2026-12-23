@@ -5,11 +5,13 @@ import { Loader2Icon } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
+  use,
   useEffect,
   useId,
   useState,
 } from "react";
 import { toast } from "sonner";
+import { TimeZoneContext } from "@/components/relative-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,6 +92,7 @@ const changeMode = (rule: ScheduleRule, mode: ScheduleMode): ScheduleRule => {
 };
 
 export const ScheduleTriggerDialog = ({ node, onClose }: StepDialogProps) => {
+  const savedTimeZone = use(TimeZoneContext);
   const [initial] = useState<ScheduleInput>(
     () =>
       readSchedule(node.data.schedule) ?? {
@@ -97,7 +100,7 @@ export const ScheduleTriggerDialog = ({ node, onClose }: StepDialogProps) => {
           mode: "daily",
           time: "09:00",
         },
-        timezone: getBrowserTimeZone(),
+        timezone: savedTimeZone ?? getBrowserTimeZone(),
         active: true,
       },
   );

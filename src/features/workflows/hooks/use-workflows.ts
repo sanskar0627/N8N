@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
+import { useRefreshShell } from "@/features/account/hooks/use-shell";
 import { getLiveData, withoutLiveData } from "@/features/editor/lib/live-data";
 import { useRefreshPausedSchedules } from "@/features/triggers/hooks/use-paused-schedules";
 import { useTRPC } from "@/trpc/client";
@@ -16,11 +17,13 @@ export const useSuspenseWorkflow = (id: string) => {
 };
 
 const useNewWorkflowOptions = (failure: string) => {
+  const refreshShell = useRefreshShell();
   const queryClient = useQueryClient();
   const trpc = useTRPC();
 
   return {
     onSuccess: () => {
+      refreshShell();
       queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
     },
     onError: (error: { message: string; data?: { code: string } | null }) => {
@@ -51,6 +54,7 @@ export const useDuplicateWorkflow = () => {
 };
 
 export const useRemoveWorkflow = () => {
+  const refreshShell = useRefreshShell();
   const trpc = useTRPC();
   const refreshPausedSchedules = useRefreshPausedSchedules();
   const queryClient = useQueryClient();
@@ -60,6 +64,7 @@ export const useRemoveWorkflow = () => {
       onSuccess: (data) => {
         toast.success(`"${data.name}" deleted`);
         refreshPausedSchedules();
+        refreshShell();
         queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
         queryClient.invalidateQueries(trpc.executions.pathFilter());
         queryClient.removeQueries(
@@ -76,6 +81,7 @@ export const useRemoveWorkflow = () => {
 };
 
 export const useUpdateWorkflowName = () => {
+  const refreshShell = useRefreshShell();
   const queryClient = useQueryClient();
   const trpc = useTRPC();
 
@@ -87,6 +93,7 @@ export const useUpdateWorkflowName = () => {
           trpc.workflows.getOne.queryKey({ id: data.id }),
           (old) => (old ? { ...old, name: data.name } : old),
         );
+        refreshShell();
         queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
         queryClient.invalidateQueries(trpc.executions.pathFilter());
       },
@@ -123,6 +130,7 @@ export const usePatchCachedNode = (workflowId: string) => {
 };
 
 export const useUpdateWorkflow = () => {
+  const refreshShell = useRefreshShell();
   const queryClient = useQueryClient();
   const refreshPausedSchedules = useRefreshPausedSchedules();
   const trpc = useTRPC();
@@ -157,6 +165,7 @@ export const useUpdateWorkflow = () => {
               })),
             },
         );
+        refreshShell();
         queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
         refreshPausedSchedules();
       },
@@ -165,12 +174,14 @@ export const useUpdateWorkflow = () => {
 };
 
 export const useExecuteWorkflow = () => {
+  const refreshShell = useRefreshShell();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
 
   return useMutation(
     trpc.workflows.execute.mutationOptions({
       onSuccess: () => {
+        refreshShell();
         queryClient.invalidateQueries(trpc.executions.pathFilter());
       },
     }),

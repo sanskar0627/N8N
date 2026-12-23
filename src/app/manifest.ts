@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "M9M",
     description:
       "Build, automate, and orchestrate complex workflows visually with AI-powered steps.",
-    start_url: "/workflows",
+    start_url: "/home",
     display: "standalone",
     background_color: "#0a0a0a",
     theme_color: "#0a0a0a",

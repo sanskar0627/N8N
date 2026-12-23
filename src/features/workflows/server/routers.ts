@@ -46,7 +46,11 @@ import {
   saveWorkflowGraph,
   WORKFLOW_NOT_FOUND,
 } from "./save-graph";
-import { exportWorkflow, prepareImport } from "./workflow-file";
+import {
+  exportAllWorkflows,
+  exportWorkflow,
+  prepareImport,
+} from "./workflow-file";
 
 export const workflowsRouter = createTRPCRouter({
   create: protectedProcedure.mutation(({ ctx }) =>
@@ -87,6 +91,9 @@ export const workflowsRouter = createTRPCRouter({
   exportFile: protectedProcedure
     .input(z.object({ id: idSchema }))
     .query(({ ctx, input }) => exportWorkflow(ctx.auth.user.id, input.id)),
+  exportAll: protectedProcedure.query(({ ctx }) =>
+    exportAllWorkflows(ctx.auth.user.id),
+  ),
   remove: protectedProcedure
     .input(z.object({ id: idSchema }))
     .mutation(async ({ ctx, input }) => {

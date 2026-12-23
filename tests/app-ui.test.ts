@@ -44,12 +44,12 @@ describe("return path after login", () => {
       undefined,
       ["/a", "/b"],
     ]) {
-      assert.equal(getSafeReturnPath(value), "/workflows", String(value));
+      assert.equal(getSafeReturnPath(value), "/home", String(value));
     }
   });
 
   it("only adds next when it matters", () => {
-    assert.equal(loginPath("/workflows"), "/login");
+    assert.equal(loginPath("/home"), "/login");
     assert.equal(
       loginPath("/credentials?page=2"),
       "/login?next=%2Fcredentials%3Fpage%3D2",

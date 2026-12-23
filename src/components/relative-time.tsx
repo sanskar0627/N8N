@@ -1,7 +1,7 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns";
-import { useSyncExternalStore } from "react";
+import { createContext, use, useSyncExternalStore } from "react";
 
 const describeDistance = (date: Date) =>
   Math.abs(Date.now() - date.getTime()) < 60_000
@@ -30,16 +30,21 @@ const subscribeToMinute = (listener: () => void) => {
 
 const noSubscription = () => () => {};
 
-const useLocalDateTime = (value: Date | string) =>
-  useSyncExternalStore(
+export const TimeZoneContext = createContext<string | undefined>(undefined);
+
+const useLocalDateTime = (value: Date | string) => {
+  const timeZone = use(TimeZoneContext);
+  return useSyncExternalStore(
     noSubscription,
     () =>
       new Date(value).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
+        timeZone,
       }),
     () => "",
   );
+};
 
 export const RelativeTime = ({ value }: { value: Date | string }) => {
   useSyncExternalStore(

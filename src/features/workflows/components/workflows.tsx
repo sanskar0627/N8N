@@ -2,10 +2,8 @@
 
 import dynamic from "next/dynamic";
 import type React from "react";
-import { useEffect, useState } from "react";
 import {
   EntityContainer,
-  EntityCreateButton,
   EntityHeader,
   EntityList,
   EntityListSkeleton,
@@ -19,15 +17,12 @@ import { usePausedSchedules } from "@/features/triggers/hooks/use-paused-schedul
 import { useEntitySearch } from "@/hooks/use-entity-search";
 import { usePageCorrection } from "@/hooks/use-page-correction";
 import { useWorkflowsParams } from "../hooks/use-workflows-params";
+import { WorkflowsCreateButton } from "./create-button";
 import { useWorkflowList } from "./use-workflow-list";
 import { WorkflowItem } from "./workflow-item";
 
-const loadTemplatePicker = () => import("./template-picker");
-const TemplateDialog = dynamic(() =>
-  loadTemplatePicker().then((module) => module.TemplateDialog),
-);
 const TemplateGrid = dynamic(() =>
-  loadTemplatePicker().then((module) => module.TemplateGrid),
+  import("./template-picker").then((module) => module.TemplateGrid),
 );
 
 export const WorkflowsSearch = () => {
@@ -99,30 +94,6 @@ export const WorkflowsHeader = () => (
     description="Steps that run for you, one after another"
   />
 );
-
-export const WorkflowsCreateButton = ({ disabled }: { disabled?: boolean }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isReady, setIsReady] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setIsReady(true), 1_500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  return (
-    <>
-      <EntityCreateButton
-        label="New workflow"
-        onClick={() => {
-          setIsReady(true);
-          setIsOpen(true);
-        }}
-        disabled={disabled}
-      />
-      {isReady && <TemplateDialog open={isOpen} onOpenChange={setIsOpen} />}
-    </>
-  );
-};
 
 export const WorkflowsPagination = () => {
   const { data, isStale } = useWorkflowList();
