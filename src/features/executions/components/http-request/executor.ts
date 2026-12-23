@@ -19,6 +19,12 @@ import { withoutStepPrefix } from "@/features/executions/lib/step-summary";
 import { resolveTemplate } from "@/features/executions/lib/template";
 import type { NodeExecutor } from "@/features/executions/types";
 import { markWorkflowCall } from "@/features/triggers/lib/loop-guard";
+import {
+  createSecretHider,
+  readSavedHeader,
+  type SavedHeader,
+} from "./apply-saved-header";
+import { isTimeoutSeconds } from "./timeout";
 
 const STATUS_MEANINGS: Record<number, string> = {
   401: "sign-in or an API key is needed",
@@ -44,13 +50,15 @@ type HttpRequestData = {
   body?: string;
   headers?: Array<{ key: string; value: string }>;
   keepGoing?: boolean;
-};
+  timeoutSeconds?: number;
+} & Record<string, unknown>;
 
 type OutgoingRequest = {
   target: SafeHttpTarget;
   method: HttpMethod;
   headers: Headers;
   body?: string;
+  secretName?: string;
 };
 
 const LABEL = "HTTP Request step";
@@ -149,6 +157,7 @@ const resolveBody = (
 const buildRequest = async (
   data: HttpRequestData,
   context: Record<string, unknown>,
+  savedHeader: SavedHeader | null,
 ): Promise<OutgoingRequest> => {
   if (!data.endpoint) {
     throw fail("Add a URL.");
@@ -161,13 +170,20 @@ const buildRequest = async (
   }
 
   const headers = resolveHeaders(data.headers, context);
+  if (savedHeader) headers.set(savedHeader.name, savedHeader.value);
   const body = ["POST", "PUT", "PATCH"].includes(data.method)
     ? resolveBody(data.body, headers, context)
     : undefined;
   const target = await assertSafeHttpUrl(
     resolveTemplate(data.endpoint, context, "endpoint").trim(),
   );
-  return { target, method: data.method, headers, body };
+  return {
+    target,
+    method: data.method,
+    headers,
+    body,
+    secretName: savedHeader?.name,
+  };
 };
 
 const send = async (
@@ -222,6 +238,7 @@ const followRedirect = async (
   const target = await assertSafeHttpUrl(next.toString());
   const headers = new Headers(request.headers);
   if (target.url.origin !== url.origin) {
+    if (request.secretName) headers.delete(request.secretName);
     for (const name of [...headers.keys()]) {
       if (!CROSS_ORIGIN_HEADERS.has(name)) {
         headers.delete(name);
@@ -236,7 +253,12 @@ const followRedirect = async (
   }
 
   headers.delete("content-type");
-  return { target, method: "GET", headers };
+  return {
+    target,
+    method: "GET",
+    headers,
+    secretName: request.secretName,
+  };
 };
 
 const readBody = async (response: PinnedResponse, signal?: AbortSignal) => {
@@ -259,8 +281,9 @@ const request = async (
   context: Record<string, unknown>,
   signal?: AbortSignal,
   hops?: number,
+  savedHeader: SavedHeader | null = null,
 ) => {
-  let outgoing = await buildRequest(data, context);
+  let outgoing = await buildRequest(data, context, savedHeader);
   let response = await send(outgoing, signal, hops);
 
   for (let hop = 1; ; hop++) {
@@ -295,19 +318,33 @@ const request = async (
   };
 };
 
+const withTimeLimit = (
+  { timeoutSeconds, keepGoing }: HttpRequestData,
+  signal?: AbortSignal,
+) => {
+  if (!isTimeoutSeconds(timeoutSeconds) && keepGoing !== true) return signal;
+  const timeout = AbortSignal.timeout(
+    isTimeoutSeconds(timeoutSeconds)
+      ? timeoutSeconds * 1_000
+      : KEEP_GOING_TIMEOUT_MS,
+  );
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+};
+
 const requestOrFailure = async (
   data: HttpRequestData,
   context: Record<string, unknown>,
   signal?: AbortSignal,
   hops?: number,
+  savedHeader: SavedHeader | null = null,
 ) => {
-  const timeout = AbortSignal.timeout(KEEP_GOING_TIMEOUT_MS);
   try {
     return await request(
       data,
       context,
-      signal ? AbortSignal.any([signal, timeout]) : timeout,
+      withTimeLimit(data, signal),
       hops,
+      savedHeader,
     );
   } catch (error) {
     const isFailedRequest =
@@ -337,9 +374,21 @@ export const httpRequestExecutor: NodeExecutor<HttpRequestData> = async ({
       throw fail("Add a variable name.");
     }
 
-    const run = data.keepGoing === true ? requestOrFailure : request;
-    return {
-      ...context,
-      [variableName]: await run(data, context, signal, hops),
-    };
+    const savedHeader = readSavedHeader(data);
+    const { hide, hideInError } = createSecretHider(savedHeader);
+    try {
+      const answer =
+        data.keepGoing === true
+          ? requestOrFailure(data, context, signal, hops, savedHeader)
+          : request(
+              data,
+              context,
+              withTimeLimit(data, signal),
+              hops,
+              savedHeader,
+            );
+      return { ...context, [variableName]: hide(await answer) };
+    } catch (error) {
+      throw hideInError(error);
+    }
   });

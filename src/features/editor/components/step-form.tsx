@@ -17,6 +17,8 @@ interface StepFormProps<T extends FieldValues> {
   description: string;
   toNodeData: (values: T) => Record<string, unknown>;
   onClose: () => void;
+  hasDraft?: boolean;
+  onDraftLeft?: () => void;
   children: ReactNode;
 }
 
@@ -27,6 +29,8 @@ export const StepForm = <T extends FieldValues>({
   description,
   toNodeData,
   onClose,
+  hasDraft = false,
+  onDraftLeft,
   children,
 }: StepFormProps<T>) => {
   const { updateNodeData, saveWithFeedback } = useEditor();
@@ -35,11 +39,16 @@ export const StepForm = <T extends FieldValues>({
   const stepName = useStepNameField();
 
   const apply = (values: T) => {
+    if (hasDraft) {
+      onDraftLeft?.();
+      return false;
+    }
     updateNodeData(nodeId, {
       ...toNodeData(values),
       ...(stepName ? toStepNameData(stepName.value) : {}),
     });
     onClose();
+    return true;
   };
 
   return (
@@ -47,7 +56,7 @@ export const StepForm = <T extends FieldValues>({
       icon={definition?.icon ?? "globe"}
       title={definition?.label ?? "Step"}
       description={description}
-      isDirty={form.formState.isDirty || stepName?.isDirty}
+      isDirty={form.formState.isDirty || stepName?.isDirty || hasDraft}
       onClose={onClose}
     >
       {(requestClose) => (
@@ -56,7 +65,9 @@ export const StepForm = <T extends FieldValues>({
             id={STEP_FORM_ID}
             noValidate
             className="flex min-h-0 flex-1 flex-col"
-            onSubmit={form.handleSubmit(apply)}
+            onSubmit={form.handleSubmit((values) => {
+              apply(values);
+            })}
             onKeyDown={(event) => {
               if (
                 (event.metaKey || event.ctrlKey) &&
@@ -64,8 +75,7 @@ export const StepForm = <T extends FieldValues>({
               ) {
                 event.preventDefault();
                 form.handleSubmit((values) => {
-                  apply(values);
-                  saveWithFeedback();
+                  if (apply(values)) saveWithFeedback();
                 })();
               }
             }}

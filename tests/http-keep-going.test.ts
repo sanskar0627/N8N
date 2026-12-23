@@ -3,11 +3,17 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { after, before, mock } from "node:test";
 import { httpRequestExecutor } from "../src/features/executions/components/http-request/executor";
+import { httpRequestFormSchema } from "../src/features/executions/components/http-request/schema";
 import { summarizeStepValue } from "../src/features/executions/lib/step-summary";
 
 const server = http.createServer((request, response) => {
   if (request.url === "/ok") {
     response.end("fine");
+  } else if (request.url === "/slow") {
+    setTimeout(() => response.end("late"), 7_000).unref();
+  } else if (request.url === "/slow-body") {
+    response.write("started");
+    setTimeout(() => response.end("late"), 7_000).unref();
   } else if (request.url === "/drop") {
     request.socket.destroy();
   } else if (request.url === "/private") {
@@ -39,9 +45,19 @@ after(() => {
   server.close();
 });
 
-const run = async (endpoint: string, keepGoing?: boolean) => {
+const run = async (
+  endpoint: string,
+  keepGoing?: boolean,
+  timeoutSeconds?: unknown,
+) => {
   const output = await httpRequestExecutor({
-    data: { variableName: "out", method: "GET", endpoint, keepGoing },
+    data: {
+      variableName: "out",
+      method: "GET",
+      endpoint,
+      keepGoing,
+      timeoutSeconds,
+    },
     nodeId: "n",
     workflowId: "w",
     userId: "u",
@@ -106,4 +122,43 @@ test("private and invalid addresses always end the run", async () => {
     await assert.rejects(run(url, true), /address is private/, url);
   }
   await assert.rejects(run("nope", true), /not a valid URL/);
+});
+
+test("a request gives up after the chosen time", async () => {
+  const startedAt = Date.now();
+  const [stopped, failed, body, patient] = await Promise.allSettled([
+    run("http://1.1.1.1/slow", false, 5),
+    run("http://1.1.1.1/slow", true, 5),
+    run("http://1.1.1.1/slow-body", true, 5),
+    run("http://1.1.1.1/slow", false, 1),
+  ]);
+  assert.ok(Date.now() - startedAt < 9_000);
+  assert.ok(stopped.status === "rejected");
+  assert.match(String(stopped.reason), /took too long to answer/);
+  assert.ok(failed.status === "fulfilled" && body.status === "fulfilled");
+  assert.equal(failed.value.error, "The server took too long to answer.");
+  assert.deepEqual([failed.value.ok, body.value.ok], [false, false]);
+  assert.ok(patient.status === "fulfilled");
+  assert.deepEqual(patient.value.httpResponse, { data: "late" });
+});
+
+test("the time to give up is optional and has limits", () => {
+  const values = {
+    variableName: "out",
+    endpoint: "https://example.com",
+    method: "GET",
+    body: "",
+    headers: [],
+  };
+  const parse = (timeoutSeconds: unknown) =>
+    httpRequestFormSchema.safeParse({ ...values, timeoutSeconds });
+  for (const valid of [undefined, 5, 20, 50]) {
+    assert.ok(parse(valid).success, String(valid));
+  }
+  for (const invalid of [4, 51, 5.5, Number.NaN, "10"]) {
+    assert.equal(
+      parse(invalid).error?.issues[0].message,
+      "Enter a whole number from 5 to 50, or leave it empty",
+    );
+  }
 });

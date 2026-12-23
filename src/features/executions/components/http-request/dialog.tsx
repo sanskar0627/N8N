@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PlusIcon, XIcon } from "lucide-react";
+import { useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +29,9 @@ import {
   refineStep,
   type StepDialogProps,
 } from "@/features/editor/lib/step-form";
+import { hasStoredSecret } from "@/features/workflows/lib/stored-secret";
+import { readSavedHeaderName } from "./saved-header";
+import { SavedHeaderField } from "./saved-header-field";
 import {
   HTTP_METHODS,
   type HttpRequestFormValues,
@@ -35,6 +39,7 @@ import {
   httpRequestFormSchema,
   toHttpRequestData,
 } from "./schema";
+import { isTimeoutSeconds, REQUEST_TIMEOUT } from "./timeout";
 
 export const HttpRequestDialog = ({
   node,
@@ -55,8 +60,13 @@ export const HttpRequestDialog = ({
       body: data.body ?? "",
       headers: data.headers ?? [],
       keepGoing: data.keepGoing === true,
+      timeoutSeconds: isTimeoutSeconds(data.timeoutSeconds)
+        ? data.timeoutSeconds
+        : undefined,
     },
   });
+  const [hasKeyDraft, setHasKeyDraft] = useState(false);
+  const [isKeyForgotten, setIsKeyForgotten] = useState(false);
   const headers = useFieldArray({ control: form.control, name: "headers" });
   const showBody = hasRequestBody(form.watch("method"));
 
@@ -67,6 +77,8 @@ export const HttpRequestDialog = ({
       nodeType={node.type}
       description="Call an API and pass its response to the next steps."
       toNodeData={toHttpRequestData}
+      hasDraft={hasKeyDraft}
+      onDraftLeft={() => setIsKeyForgotten(true)}
       onClose={onClose}
     >
       <div className="grid gap-6 sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-3">
@@ -121,6 +133,19 @@ export const HttpRequestDialog = ({
         />
       )}
 
+      <SavedHeaderField
+        nodeId={node.id}
+        initialName={readSavedHeaderName(node.data)}
+        isInitiallySaved={hasStoredSecret(node.data)}
+        unsavedMessage={
+          isKeyForgotten ? "Press Save key first, or Cancel" : undefined
+        }
+        onDraftChange={(hasDraft) => {
+          setHasKeyDraft(hasDraft);
+          setIsKeyForgotten(false);
+        }}
+      />
+
       <fieldset className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <legend className="contents text-sm font-medium">Headers</legend>
@@ -136,7 +161,8 @@ export const HttpRequestDialog = ({
         </div>
         {headers.fields.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            Optional. Add one for an API key or a custom content type.
+            Optional. Add one for a custom content type or a value from another
+            step.
           </p>
         )}
         {headers.fields.map((row, index) => (
@@ -206,6 +232,42 @@ export const HttpRequestDialog = ({
               </code>{" "}
               to see whether it worked.
             </FormDescription>
+          </FormItem>
+        )}
+      />
+
+      <FormField
+        control={form.control}
+        name="timeoutSeconds"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Give up after</FormLabel>
+            <div className="flex items-center gap-2">
+              <FormControl>
+                <Input
+                  {...field}
+                  type="number"
+                  inputMode="numeric"
+                  min={REQUEST_TIMEOUT.minSeconds}
+                  max={REQUEST_TIMEOUT.maxSeconds}
+                  step={1}
+                  value={field.value ?? ""}
+                  onChange={({ target }) =>
+                    field.onChange(
+                      target.value === "" ? undefined : target.valueAsNumber,
+                    )
+                  }
+                  className="w-24"
+                />
+              </FormControl>
+              <span className="text-sm">seconds</span>
+            </div>
+            <FormDescription>
+              Optional, from {REQUEST_TIMEOUT.minSeconds} to{" "}
+              {REQUEST_TIMEOUT.maxSeconds}. Leave it empty to wait up to a
+              minute for an answer.
+            </FormDescription>
+            <FormMessage />
           </FormItem>
         )}
       />

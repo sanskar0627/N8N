@@ -5,6 +5,7 @@ import {
   getUrlTemplateProblem,
 } from "@/features/editor/lib/template-checks";
 import { variableNameSchema } from "@/features/executions/lib/variable-name";
+import { isTimeoutSeconds, REQUEST_TIMEOUT } from "./timeout";
 
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
@@ -24,6 +25,10 @@ export const httpRequestFormSchema = z
     body: z.string(),
     headers: z.array(z.object({ key: z.string().trim(), value: z.string() })),
     keepGoing: z.boolean().optional(),
+    timeoutSeconds: z
+      .number(REQUEST_TIMEOUT.problem)
+      .refine(isTimeoutSeconds, REQUEST_TIMEOUT.problem)
+      .optional(),
   })
   .superRefine((values, ctx) => {
     const urlProblem = getUrlTemplateProblem(values.endpoint);

@@ -4,6 +4,7 @@ import {
   getConditionProblem,
   summarizeCondition,
 } from "@/features/executions/components/condition/config";
+import { readSavedHeaderName } from "@/features/executions/components/http-request/saved-header";
 import {
   getSetDataProblem,
   summarizeSetData,
@@ -94,6 +95,9 @@ export const getSetupProblem = (
       if (!text(values.method)) return "Choose a method";
       if (getEmptyHeader(values.headers)) {
         return `Add a value for the ${getEmptyHeader(values.headers)} header`;
+      }
+      if (readSavedHeaderName(values) && !hasStoredSecret(values)) {
+        return `Add the saved ${readSavedHeaderName(values)} key again`;
       }
       break;
     case "ai":
