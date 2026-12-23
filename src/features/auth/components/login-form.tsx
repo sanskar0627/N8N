@@ -29,10 +29,16 @@ import { SocialButtons, type SocialProviders } from "./social-buttons";
 interface LoginFormProps {
   returnTo: string;
   oauthError?: string;
+  isDeleted?: boolean;
   providers: SocialProviders;
 }
 
-export function LoginForm({ returnTo, oauthError, providers }: LoginFormProps) {
+export function LoginForm({
+  returnTo,
+  oauthError,
+  isDeleted,
+  providers,
+}: LoginFormProps) {
   const [error, setError] = useState(() => getOAuthErrorMessage(oauthError));
   const [isDone, setIsDone] = useState(false);
   const form = useForm<LoginValues>({
@@ -58,8 +64,12 @@ export function LoginForm({ returnTo, oauthError, providers }: LoginFormProps) {
 
   return (
     <AuthCard
-      title="Welcome back"
-      description="Log in to continue"
+      title={isDeleted ? "Your account is deleted" : "Welcome back"}
+      description={
+        isDeleted
+          ? "Everything in it is gone. You can sign up again any time."
+          : "Log in to continue"
+      }
       error={error}
       social={
         (providers.google || providers.github) && (

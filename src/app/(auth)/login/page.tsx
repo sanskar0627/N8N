@@ -19,16 +19,17 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; deleted?: string }>;
 }
 
 const Page = async ({ searchParams }: PageProps) => {
-  const { next, error } = await searchParams;
+  const { next, error, deleted } = await searchParams;
   await redirectIfSignedIn(next);
   return (
     <LoginForm
       returnTo={getSafeReturnPath(next)}
       oauthError={error}
+      isDeleted={deleted === "1"}
       providers={getSocialProviders()}
     />
   );

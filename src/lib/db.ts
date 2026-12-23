@@ -46,7 +46,10 @@ const createPool = () => {
 
 const prisma =
   globalForPrisma.prisma ||
-  new PrismaClient({ adapter: new PrismaPg(createPool()) });
+  new PrismaClient({
+    adapter: new PrismaPg(createPool()),
+    omit: { user: { preferences: true } },
+  });
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;

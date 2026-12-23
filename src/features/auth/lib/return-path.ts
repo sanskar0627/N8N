@@ -1,4 +1,4 @@
-export const DEFAULT_RETURN_PATH = "/workflows";
+export const DEFAULT_RETURN_PATH = "/home";
 
 const BASE = "http://internal.invalid";
 const DISALLOWED = /^\/(login|signup|api|monitoring)(\/|$)/;

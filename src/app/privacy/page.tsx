@@ -29,7 +29,7 @@ const sections = [
     title: "How long we keep it",
     items: [
       "Run history is deleted after 30 days on the free plan and 90 days on Pro.",
-      "Everything else stays until you delete it or ask us to remove your account.",
+      "Everything else stays until you delete it. Deleting your account in Settings removes all of it.",
     ],
   },
   {
@@ -43,7 +43,7 @@ const sections = [
   {
     title: "Cookies",
     items: [
-      "One cookie keeps you signed in and another remembers whether the sidebar is open. There are no tracking cookies.",
+      "One cookie keeps you signed in and another remembers whether the sidebar is open. A third keeps your time zone so times read right. There are no tracking cookies.",
     ],
   },
 ];
@@ -79,8 +79,9 @@ const Page = () => (
       <section className="space-y-3">
         <h2 className="font-semibold">Questions or removal</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          To ask a question, get a copy of your data or have your account
-          deleted, contact Sanskar Shukla through{" "}
+          You can download your workflows and delete your account yourself in
+          Settings, under Data. For anything else, contact Sanskar Shukla
+          through{" "}
           <a
             href="https://sanskarshukla.com"
             className="text-foreground underline underline-offset-4"
