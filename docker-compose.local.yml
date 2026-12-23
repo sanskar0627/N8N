@@ -1,0 +1,45 @@
+name: m9m-local
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: m9m
+      POSTGRES_PASSWORD: m9m
+      POSTGRES_DB: m9m
+    ports:
+      - "127.0.0.1:${M9M_DB_PORT:-5969}:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m9m"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  schema:
+    build:
+      context: .
+      target: builder
+    command: npx prisma db push
+    environment:
+      DATABASE_URL: postgresql://m9m:m9m@db:5432/m9m
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://m9m:m9m@db:5432/m9m
+      BETTER_AUTH_SECRET: local-only-session-secret-change-me-0000
+      BETTER_AUTH_URL: http://localhost:${M9M_PORT:-3969}
+      ENCRYPTION_KEY: local-only-encryption-key-change-me-0000
+    ports:
+      - "127.0.0.1:${M9M_PORT:-3969}:3000"
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+
+volumes:
+  db:

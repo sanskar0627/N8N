@@ -34,19 +34,19 @@
 ## Key capabilities
 
 - **Visual workflow builder** — Drag nodes onto a React Flow canvas, connect them, and run. Triggers and actions live on the same graph.
-- **Model flexibility** — Gemini, Anthropic Claude, and OpenAI-compatible models via OpenRouter. Switch providers without rewriting the flow.
-- **Durable execution** — Runs are queued on Inngest with steps, retries, and persisted execution history. Falls back to direct execution when Inngest is unavailable.
+- **Model flexibility** — Gemini, Anthropic Claude, and any model on OpenRouter, including OpenAI's. Switch providers without rewriting the flow.
+- **Two ways to run** — With Inngest keys, manual runs are queued with steps and retries. Without them, runs happen inside the app. Every run is kept in the execution history either way.
 - **Credentials vault** — API keys and webhook URLs are encrypted at rest and selected per node. They never appear in node parameters.
-- **Live node status** — Real-time execution feedback in the editor via Inngest realtime channels, plus a redacted output record under Executions.
+- **Live node status** — Real-time execution feedback in the editor as each node runs, plus a redacted output record under Executions.
 - **Safe HTTP by default** — The HTTP Request node blocks private networks, metadata hosts, hop-by-hop headers, and oversized responses.
-- **Auth and billing** — Email/password auth via Better Auth. Free plan limited to 3 workflows; Pro billed through Polar.
+- **Auth and billing** — Email/password, Google, and GitHub sign-in via Better Auth. Free plan limited to 3 workflows; Pro billed through Polar.
 
 ## Integrations
 
 | Category | Nodes |
 | --- | --- |
 | **Triggers** | Manual, Google Forms, Stripe |
-| **AI Models** | Gemini, Anthropic Claude, OpenAI (via OpenRouter) |
+| **AI Models** | Gemini, Anthropic Claude, OpenAI and others (via OpenRouter) |
 | **Tools** | HTTP Request |
 | **Messaging** | Discord, Slack |
 
@@ -58,7 +58,7 @@
 | **Language** | TypeScript 5 |
 | **Database** | PostgreSQL on Neon, Prisma 7 ORM |
 | **Canvas** | React Flow (@xyflow/react) |
-| **Background jobs** | Inngest v4 with realtime channels |
+| **Background jobs** | Inngest v3 (optional) |
 | **Auth** | Better Auth (email + OAuth) |
 | **Billing** | Polar |
 | **API** | tRPC v11 with superjson |
@@ -67,7 +67,7 @@
 
 ## Quick start
 
-Requires **Node.js 20+** and a **PostgreSQL** database ([Neon](https://neon.tech) works well).
+Requires **Node.js 20.12+** (22 recommended) and a **PostgreSQL** database ([Neon](https://neon.tech) works well).
 
 ```bash
 git clone https://github.com/sanskar0627/N8N.git
@@ -75,10 +75,10 @@ cd N8N
 npm install
 ```
 
-Create a `.env` in the project root (see [Configuration](#configuration)), then:
+Copy the example settings and fill in the required ones (see [Configuration](#configuration)), then create the tables and start the app:
 
 ```bash
-npx prisma generate
+cp .env.example .env
 npx prisma db push
 npm run dev:all
 ```
@@ -88,31 +88,28 @@ npm run dev:all
 
 `npm run dev:all` starts Next.js and the Inngest dev server together via mprocs. You can also run them separately with `npm run dev` and `npm run inngest:dev`.
 
+### Run everything in Docker
+
+No accounts or keys needed. This starts the app and its own database, separate from anything else on your machine:
+
+```bash
+docker compose -f docker-compose.local.yml up --build
+```
+
+Open [http://localhost:3969](http://localhost:3969). Use `M9M_PORT` and `M9M_DB_PORT` to change the ports, and add `down -v` instead of `up --build` to remove it all.
+
 ## Configuration
 
-```env
-# Required
-DATABASE_URL="postgresql://user:password@host:5432/m9m"
-BETTER_AUTH_SECRET="generate-a-long-random-string"
-BETTER_AUTH_URL="http://localhost:3000"
-ENCRYPTION_KEY="generate-another-long-random-string"
+[`.env.example`](.env.example) lists every setting. These four are required:
 
-# OAuth (optional)
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
+| Variable | What it is |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `BETTER_AUTH_SECRET` | Long random string that signs sessions |
+| `BETTER_AUTH_URL` | The address people open in the browser. Sign-in is refused from any other address |
+| `ENCRYPTION_KEY` | Encrypts saved credentials. Keep a copy: values saved with one key cannot be read with another |
 
-# Billing
-POLAR_ACCESS_TOKEN=
-POLAR_SUCCESS_URL="http://localhost:3000/workflows"
-
-# Inngest
-INNGEST_DEV=1
-
-# Monitoring (optional)
-SENTRY_AUTH_TOKEN=
-```
+Google and GitHub sign-in, Polar billing, and Inngest are switched on by setting their keys. Without `POLAR_ACCESS_TOKEN`, every account stays on the free plan.
 
 AI provider keys and webhook URLs are stored in the in-app credentials vault, not in `.env`.
 
@@ -124,6 +121,20 @@ AI provider keys and webhook URLs are stored in the in-app credentials vault, no
 4. The final context is redacted (secrets stripped) and stored on the Execution record.
 
 Individual nodes can also be tested directly from the editor without running the full workflow.
+
+## Deployment
+
+```bash
+docker build -t m9m .
+docker run --env-file .env -p 3000:3000 m9m
+```
+
+`docker run --env-file` keeps quotes as part of the value, so leave them out of `.env`.
+
+- Apply schema changes with `npx prisma db push` before starting a new version.
+- `GET /api/health` answers while the server is up. `GET /api/health?db=1` also checks the database and returns 503 when it cannot be reached.
+- Behind a reverse proxy, forward `X-Forwarded-For` so sign-in attempts are limited per visitor. If the proxy has a public address, such as a CDN, add its ranges to `TRUSTED_PROXIES`.
+- For real payments set `POLAR_SERVER=production` and `POLAR_PRO_PRODUCT_ID`.
 
 ## Project structure
 
@@ -140,7 +151,7 @@ src/features/
   triggers/             Manual, Google Forms, Stripe
   subscriptions/        Polar billing
   workflows/            Workflow CRUD and tRPC routers
-src/inngest/            Durable functions and realtime channels
+src/inngest/            Durable functions
 src/lib/                Auth, database, Polar, encryption helpers
 src/trpc/               tRPC router and React Query client
 ```
@@ -154,6 +165,7 @@ src/trpc/               tRPC router and React Query client
 | `npm run dev:all` | Both via mprocs |
 | `npm run build` / `npm start` | Production build and start |
 | `npm run lint` / `npm run format` | Biome linter and formatter |
+| `npm run typecheck` | TypeScript check |
 | `npm test` | Node test runner |
 
 ## License
