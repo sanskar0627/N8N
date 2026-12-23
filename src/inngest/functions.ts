@@ -24,6 +24,7 @@ type ExecuteWorkflowData = {
   executionId?: string;
   initialData?: WorkflowContext;
   startNodeId?: string;
+  hops?: number;
 };
 
 const findExecution = (eventId: string, executionId?: string) =>
@@ -70,7 +71,7 @@ export const executeWorkflow = inngest.createFunction(
   { event: "workflows/execute.workflow" },
   async ({ event, step }) => {
     const inngestEventId = event.id;
-    const { workflowId, initialData, startNodeId, ...data } =
+    const { workflowId, initialData, startNodeId, hops, ...data } =
       event.data as ExecuteWorkflowData;
 
     if (!inngestEventId || !workflowId)
@@ -165,6 +166,7 @@ export const executeWorkflow = inngest.createFunction(
           userId,
           context,
           executionId,
+          hops,
           step,
         });
       } catch (error) {

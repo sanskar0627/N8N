@@ -17,7 +17,7 @@ import {
 } from "./config";
 
 const SINGLE_VALUE = /^\{\{\{?\s*(?:json\s+)?[^\s{}]+\s*\}?\}\}$/;
-const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d{1,3})?$/i;
+const PLAIN_NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d{1,3})?$/i;
 const GROUPED_NUMBER = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/;
 const MAX_EXACT_DIGITS = 15;
 const TRUE_WORDS = new Set(["true", "yes", "y", "on", "1"]);
@@ -57,7 +57,10 @@ const parseNumber = (value: string) => {
   return GROUPED_NUMBER.test(value) ? Number(value.replaceAll(",", "")) : null;
 };
 
+const LEADING_ZERO = /^[+-]?0\d/;
+
 const isExactNumber = (value: string) =>
+  !LEADING_ZERO.test(value) &&
   value.replace(/\D/g, "").length <= MAX_EXACT_DIGITS;
 
 const isSame = (value: string, compare: string) => {
@@ -80,7 +83,12 @@ const compareNumbers = (
   return first !== null && second !== null && matches(first, second);
 };
 
-const toWord = (value: string) => value.toLowerCase().replace(/[.!]+$/, "");
+const MAX_WORD_LENGTH = 20;
+
+const toWord = (value: string) =>
+  value.length > MAX_WORD_LENGTH
+    ? value
+    : value.toLowerCase().replace(/[.!]+$/, "");
 
 const matchesRule = (
   rule: ConditionRule,

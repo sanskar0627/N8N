@@ -189,7 +189,7 @@ const copyHeader = (header: unknown) => {
 };
 
 const SECRET_QUERY =
-  /([?&][^=&#]*(?:key|token|secret|password|signature|auth)=)([^&#{]+)/gi;
+  /([?&][^=&#?]{0,200}(?:key|token|secret|password|signature|auth)=)([^&#{]+)/gi;
 
 const copyValue = (value: unknown): unknown => {
   if (typeof value === "string") return redactSecretsInText(value);

@@ -187,6 +187,9 @@ const globalForScheduler = globalThis as unknown as {
 };
 
 export const startScheduler = () => {
+  if (!globalForScheduler.__m9mScheduler) {
+    process.once("SIGTERM", () => globalForScheduler.__m9mScheduler?.stop());
+  }
   globalForScheduler.__m9mScheduler?.stop();
   globalForScheduler.__m9mScheduler = new Scheduler();
   globalForScheduler.__m9mScheduler.start();

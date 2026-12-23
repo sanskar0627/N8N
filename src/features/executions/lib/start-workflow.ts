@@ -35,6 +35,7 @@ export const startWorkflow = async (
           executionId: started.executionId,
           initialData: options.initialData,
           startNodeId: options.startNodeId,
+          hops: options.hops,
         });
       } catch (error) {
         console.warn(
@@ -51,7 +52,8 @@ export const startTriggeredWorkflow = async (
   workflowId: string,
   options: Required<
     Pick<StartWorkflowOptions, "eventId" | "startNodeId" | "initialData">
-  >,
+  > &
+    Pick<StartWorkflowOptions, "hops">,
 ): Promise<StartedWorkflow> => {
   try {
     return await startWorkflow(workflowId, undefined, options);

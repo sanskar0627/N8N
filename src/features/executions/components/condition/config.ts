@@ -56,20 +56,25 @@ export const isNumberOperator = (id: unknown) =>
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 export const readConditionRules = (value: unknown): ConditionRule[] =>
-  (Array.isArray(value) ? value : []).flatMap((rule) => {
-    const operator = getConditionOperator(rule?.operator);
-    return operator
-      ? [
-          {
-            value: text(rule.value),
-            operator: operator.id,
-            compare: text(rule.compare),
-          },
-        ]
-      : [];
-  });
+  (Array.isArray(value) ? value.slice(0, MAX_CONDITION_RULES) : []).flatMap(
+    (rule) => {
+      const operator = getConditionOperator(rule?.operator);
+      return operator
+        ? [
+            {
+              value: text(rule.value),
+              operator: operator.id,
+              compare: text(rule.compare),
+            },
+          ]
+        : [];
+    },
+  );
 
 export const getConditionProblem = (value: unknown): string | null => {
+  if (Array.isArray(value) && value.length > MAX_CONDITION_RULES) {
+    return `Use up to ${MAX_CONDITION_RULES} checks`;
+  }
   const rules = readConditionRules(value);
   const isUnreadable = Array.isArray(value) && value.length !== rules.length;
   if (

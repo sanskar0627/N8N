@@ -18,6 +18,7 @@ import { nodeStepId } from "@/features/executions/lib/step-id";
 import { withoutStepPrefix } from "@/features/executions/lib/step-summary";
 import { resolveTemplate } from "@/features/executions/lib/template";
 import type { NodeExecutor } from "@/features/executions/types";
+import { markWorkflowCall } from "@/features/triggers/lib/loop-guard";
 
 const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type HttpMethod = (typeof HTTP_METHODS)[number];
@@ -158,7 +159,9 @@ const buildRequest = async (
 const send = async (
   { target, method, headers, body }: OutgoingRequest,
   signal?: AbortSignal,
+  hops?: number,
 ): Promise<PinnedResponse> => {
+  markWorkflowCall(target.url, headers, hops);
   const attempt = () =>
     pinnedRequest(target.url, target.addresses, {
       method,
@@ -241,9 +244,10 @@ const request = async (
   data: HttpRequestData,
   context: Record<string, unknown>,
   signal?: AbortSignal,
+  hops?: number,
 ) => {
   let outgoing = await buildRequest(data, context);
-  let response = await send(outgoing, signal);
+  let response = await send(outgoing, signal, hops);
 
   for (let hop = 1; ; hop++) {
     const location = response.headers.get("location");
@@ -256,7 +260,7 @@ const request = async (
       throw failRequest("Too many redirects.", { status: response.status });
     }
     outgoing = await followRedirect(outgoing, response.status, location);
-    response = await send(outgoing, signal);
+    response = await send(outgoing, signal, hops);
   }
 
   const { status, statusText } = response;
@@ -281,6 +285,7 @@ const requestOrFailure = async (
   data: HttpRequestData,
   context: Record<string, unknown>,
   signal?: AbortSignal,
+  hops?: number,
 ) => {
   const timeout = AbortSignal.timeout(KEEP_GOING_TIMEOUT_MS);
   try {
@@ -288,6 +293,7 @@ const requestOrFailure = async (
       data,
       context,
       signal ? AbortSignal.any([signal, timeout]) : timeout,
+      hops,
     );
   } catch (error) {
     const isFailedRequest =
@@ -309,6 +315,7 @@ export const httpRequestExecutor: NodeExecutor<HttpRequestData> = async ({
   context,
   step,
   signal,
+  hops,
 }) =>
   await step.run(nodeStepId("http-request", nodeId), async () => {
     const { variableName } = data;
@@ -317,5 +324,8 @@ export const httpRequestExecutor: NodeExecutor<HttpRequestData> = async ({
     }
 
     const run = data.keepGoing === true ? requestOrFailure : request;
-    return { ...context, [variableName]: await run(data, context, signal) };
+    return {
+      ...context,
+      [variableName]: await run(data, context, signal, hops),
+    };
   });

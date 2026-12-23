@@ -121,9 +121,6 @@ export const writeWorkflowGraph = async (
 
   if (created.length > 0) {
     await tx.node.createMany({ data: created });
-    if (created.some(isActiveSchedule)) {
-      await assertScheduleLimit(tx, userId, getScheduleLimit);
-    }
   }
 
   if (updated.length > 0) {
@@ -141,6 +138,14 @@ export const writeWorkflowGraph = async (
           AND (node."type"::text, node."position", node."data")
             IS DISTINCT FROM (incoming."type", incoming."position", incoming."data")
       `;
+  }
+
+  const activatesSchedule = records.some(
+    (record) =>
+      isActiveSchedule(record) && stored.get(record.id)?.type !== record.type,
+  );
+  if (activatesSchedule) {
+    await assertScheduleLimit(tx, userId, getScheduleLimit);
   }
 
   if (connections.length > 0) {

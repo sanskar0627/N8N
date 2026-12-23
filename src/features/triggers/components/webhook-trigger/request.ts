@@ -16,7 +16,7 @@ const STANDARD_HEADERS = new Set([
   "user-agent",
 ]);
 const PRIVATE_HEADER =
-  /auth|cookie|token|secret|key|sig|hash|hmac|digest|pass|session|credential|jwt|csrf|xsrf|forwarded|real-ip|client-ip|middleware|vercel|envoy|amzn-trace/;
+  /auth|cookie|token|secret|key|sig|hash|hmac|digest|pass|session|credential|jwt|csrf|xsrf|forwarded|real-ip|client-ip|middleware|vercel|envoy|amzn-trace|m9m-hops/;
 
 export class WebhookBodyError extends Error {}
 
@@ -49,17 +49,15 @@ const parseJson = (text: string): unknown => {
 const looksLikeJson = (text: string) => /^\s*[[{]/.test(text);
 
 const collectPairs = (pairs: Iterable<[string, unknown]>) => {
-  const values = new Map<string, unknown>();
+  const values = new Map<string, unknown[]>();
   for (const [name, value] of pairs) {
     const previous = values.get(name);
-    values.set(
-      name,
-      previous === undefined
-        ? value
-        : [...(Array.isArray(previous) ? previous : [previous]), value],
-    );
+    if (previous) previous.push(value);
+    else values.set(name, [value]);
   }
-  return Object.fromEntries(values);
+  return Object.fromEntries(
+    [...values].map(([name, all]) => [name, all.length > 1 ? all : all[0]]),
+  );
 };
 
 const parseMultipart = async (bytes: Uint8Array, contentType: string) => {
@@ -104,6 +102,16 @@ export const parseWebhookBody = async (
   }
   return isForm ? collectPairs(new URLSearchParams(text)) : text;
 };
+
+const PREVIEW_AGENT =
+  /slackbot-linkexpanding|slack-imgproxy|telegrambot|discordbot|twitterbot|facebookexternalhit|facebot|linkedinbot|whatsapp|skypeuripreview|googlebot|bingbot|applebot|redditbot|pinterestbot|iframely|embedly/i;
+
+export const isLinkPreview = (method: string, headers: Headers) =>
+  method === "GET" &&
+  (["sec-purpose", "purpose", "x-purpose", "x-moz"].some((name) =>
+    /prefetch|preview/i.test(headers.get(name) ?? ""),
+  ) ||
+    PREVIEW_AGENT.test(headers.get("user-agent") ?? ""));
 
 export const getSafeHeaders = (headers: Headers) =>
   Object.fromEntries(

@@ -133,6 +133,32 @@ test("limits schedules that are turned on", options, async () => {
   await save(6, 50);
 });
 
+test("turning steps into schedules counts too", options, async () => {
+  const { prisma, saveWorkflowGraph } = await load();
+  const { userId, workflowId } = await createWorkflow("SCHEDULE_TRIGGER", {});
+  const ids = Array.from({ length: 6 }, () => randomUUID());
+  const save = (type: string) =>
+    saveWorkflowGraph({
+      userId,
+      workflowId,
+      nodes: ids.map((id) => ({
+        id,
+        type,
+        position: { x: 0, y: 0 },
+        data: { schedule: schedule() },
+      })),
+      edges: [],
+    });
+  await save("MANUAL_TRIGGER");
+  await assert.rejects(save("SCHEDULE_TRIGGER"), /5 schedules turned on/);
+  assert.equal(
+    await prisma.node.count({
+      where: { workflowId, type: "SCHEDULE_TRIGGER" },
+    }),
+    0,
+  );
+});
+
 test("tests use the newest data, then an example", options, async () => {
   const { prisma, getTestEvent, recordReceivedEvent } = await load();
   const { workflowId, nodeId } = await createWorkflow("WEBHOOK_TRIGGER", {

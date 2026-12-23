@@ -13,6 +13,7 @@ export interface NodeExecutionParams<TData = Record<string, unknown>> {
   step: StepTools;
   signal?: AbortSignal;
   executionId?: string;
+  hops?: number;
 }
 
 export type NodeExecutor<TData = Record<string, unknown>> = (

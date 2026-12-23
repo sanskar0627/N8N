@@ -43,6 +43,7 @@ type RunNodeParams = {
   context: WorkflowContext;
   executionId?: string;
   timeoutMs?: number;
+  hops?: number;
   step?: StepTools;
 };
 
@@ -53,6 +54,7 @@ export const runNode = async ({
   context,
   executionId,
   timeoutMs,
+  hops,
   step,
 }: RunNodeParams): Promise<WorkflowContext> => {
   const controller = new AbortController();
@@ -72,6 +74,7 @@ export const runNode = async ({
       step: tools,
       signal: controller.signal,
       executionId,
+      hops,
     });
 
   if (!step) {

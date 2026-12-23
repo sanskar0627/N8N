@@ -8,12 +8,18 @@ import {
   getQuery,
   getSafeHeaders,
   getWebhookEventId,
+  isLinkPreview,
   MAX_WEBHOOK_BYTES,
   parseWebhookBody,
   WEBHOOK_KEY_PARAM,
   WEBHOOK_TEST_PARAM,
   WebhookBodyError,
 } from "@/features/triggers/components/webhook-trigger/request";
+import {
+  isLoop,
+  LOOP_MESSAGE,
+  readHops,
+} from "@/features/triggers/lib/loop-guard";
 import { createRateLimiter } from "@/features/triggers/lib/rate-limit";
 import { recordReceivedEvent } from "@/features/triggers/lib/received-event";
 import { findTriggerNode } from "@/features/triggers/lib/webhook-access";
@@ -63,6 +69,13 @@ const receive = async (request: NextRequest, { params }: RouteParams) => {
       );
     }
 
+    if (isLinkPreview(request.method, request.headers)) {
+      return reply({ ok: true, ignored: true }, 200);
+    }
+
+    const hops = readHops(request.headers);
+    if (isLoop(hops)) return refuse(LOOP_MESSAGE, 508);
+
     const { allowed, retryAfterSeconds } = allowRequest(nodeId);
     if (!allowed) {
       return refuse(
@@ -105,6 +118,7 @@ const receive = async (request: NextRequest, { params }: RouteParams) => {
       initialData: data,
       eventId: getWebhookEventId(workflowId, nodeId, idempotencyKey),
       startNodeId: nodeId,
+      hops,
     });
     after(async () => {
       if (!duplicate) await recordReceivedEvent({ workflowId, nodeId, data });

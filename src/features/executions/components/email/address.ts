@@ -1,5 +1,6 @@
 const LOCAL_PART = /^[^\s@<>,;:"()[\]\\]{1,64}$/;
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/i;
+const MAX_ENTRY_LENGTH = 1_000;
 const NAMED_ADDRESS = /^"?([^"<>]*?)"?\s*<([^<>]*)>$/;
 
 export const isEmailAddress = (value: string) => {
@@ -20,6 +21,7 @@ export const toSingleLine = (value: string) =>
 
 export const parseAddress = (value: string): string | null => {
   const trimmed = toSingleLine(value);
+  if (trimmed.length > MAX_ENTRY_LENGTH) return null;
   const named = trimmed.match(NAMED_ADDRESS);
   const address = (named ? named[2] : trimmed).trim();
   if (!isEmailAddress(address)) return null;

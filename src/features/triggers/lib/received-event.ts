@@ -31,10 +31,10 @@ export const recordReceivedEvent = async ({
   const isWatched = hasWorkflowListeners(workflowId);
   const isDue =
     now.getTime() - (lastSavedAt.get(nodeId) ?? 0) >= SAMPLE_INTERVAL_MS;
-  const sample =
-    data && (isTest || isWatched || isDue) ? buildSample(data, now) : undefined;
+  let sample: ReturnType<typeof buildSample> | undefined;
 
   try {
+    if (data && (isTest || isWatched || isDue)) sample = buildSample(data, now);
     if (sample) {
       lastSavedAt.delete(nodeId);
       lastSavedAt.set(nodeId, now.getTime());

@@ -59,7 +59,7 @@ const listScalars = (value: unknown, limit: number): string[] => {
 
 const previewValue = (value: unknown): string => {
   if (typeof value === "string") {
-    const title = value.match(/<title[^>]*>([^<]+)/i)?.[1];
+    const title = value.slice(0, 20_000).match(/<title[^<>]*>([^<]+)/i)?.[1];
     return shorten(title ? `Page "${title.trim()}"` : value) || "Empty text";
   }
   if (Array.isArray(value)) return countItems(value.length, "item");

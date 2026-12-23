@@ -10,6 +10,11 @@ import {
 } from "@/features/executions/lib/execution-store";
 import { runNode } from "@/features/executions/lib/run-node";
 import {
+  hasTooManyRuns,
+  TOO_MANY_RUNS_MESSAGE,
+  withRunSlot,
+} from "@/features/executions/lib/run-slots";
+import {
   publishNodeStatus,
   publishRunFinished,
   publishRunStarted,
@@ -48,6 +53,7 @@ export type StartWorkflowOptions = {
   initialData?: WorkflowContext;
   eventId?: string;
   startNodeId?: string;
+  hops?: number;
   nodeTimeoutMs?: number;
 };
 
@@ -104,6 +110,7 @@ const runPlan = async ({
         context,
         executionId,
         timeoutMs: options.nodeTimeoutMs,
+        hops: options.hops,
       });
     } catch (error) {
       publishNodeStatus(workflowId, {
@@ -167,6 +174,10 @@ export const startWorkflowDirect = async (
     options.startNodeId,
   );
 
+  if (hasTooManyRuns(workflow.userId)) {
+    throw new WorkflowValidationError(TOO_MANY_RUNS_MESSAGE);
+  }
+
   const { executionId, claimed } = await claimExecution(
     workflowId,
     options.eventId ?? createId(),
@@ -184,14 +195,16 @@ export const startWorkflowDirect = async (
     }
 
     activeRuns.add(executionId);
-    running = runPlan({
-      executionId,
-      workflowId,
-      userId: workflow.userId,
-      nodes,
-      connections,
-      options,
-    })
+    running = withRunSlot(workflow.userId, () =>
+      runPlan({
+        executionId,
+        workflowId,
+        userId: workflow.userId,
+        nodes,
+        connections,
+        options,
+      }),
+    )
       .catch((error) => {
         console.error(
           `[executions] could not record run ${executionId}:`,
