@@ -4,21 +4,18 @@ import { describeSignIn } from "../src/features/account/server/sign-in-alert";
 
 const now = Date.parse("2026-12-23T12:00:00Z");
 
-test("a sign-in names the account", () => {
-  const user = {
-    email: "ada@example.com",
-    createdAt: new Date(now - 86_400_000),
-  };
+test("a returning person is announced as a sign-in", () => {
+  const user = { createdAt: new Date(now - 86_400_000) };
   assert.deepEqual(describeSignIn(user, now), {
-    title: "Sign-in: ada@example.com",
+    title: "Someone signed in to M9M",
     event: "sign-in",
   });
 });
 
 test("the first sign-in is announced as a new account", () => {
-  const user = { email: "ada@example.com", createdAt: new Date(now - 2_000) };
+  const user = { createdAt: new Date(now - 2_000) };
   assert.deepEqual(describeSignIn(user, now), {
-    title: "New account: ada@example.com",
+    title: "New account on M9M",
     event: "sign-up",
   });
 });

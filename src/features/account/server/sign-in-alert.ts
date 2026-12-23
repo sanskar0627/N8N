@@ -4,12 +4,12 @@ import prisma from "@/lib/db";
 const NEW_ACCOUNT_MS = 60_000;
 
 export const describeSignIn = (
-  { email, createdAt }: { email: string; createdAt: Date },
+  { createdAt }: { createdAt: Date },
   now = Date.now(),
 ) => {
   const isNew = now - createdAt.getTime() < NEW_ACCOUNT_MS;
   return {
-    title: `${isNew ? "New account" : "Sign-in"}: ${email}`,
+    title: isNew ? "New account on M9M" : "Someone signed in to M9M",
     event: isNew ? "sign-up" : "sign-in",
   };
 };
@@ -31,6 +31,7 @@ export const alertAboutSignIn = async ({
     const { title, event } = describeSignIn(user);
     Sentry.captureMessage(title, {
       level: "info",
+      user: { email: user.email },
       tags: { account_event: event },
       fingerprint: ["account-event", id],
     });
