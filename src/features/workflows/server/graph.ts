@@ -217,7 +217,10 @@ const copyHeader = (header: unknown) => {
 };
 
 const SECRET_QUERY =
-  /([?&][^=&#?]{0,200}(?:key|token|secret|password|signature|auth)=)([^&#{]+)/gi;
+  /([?&][^=&#?]{0,200}(?:key|token|secret|password|signature|auth|sig)=)([^&#{]+)/gi;
+const URL_LOGIN = /^(\s*https?:\/\/)[^/?#@{}]*@/i;
+const SECRET_JSON_TEXT =
+  /("[^"\\]{0,100}(?:password|passwd|secret|token|(?:api|access|private)[-_]?key)"\s{0,20}:\s{0,20}")[^"\\{]+(?=")/gi;
 
 const copyValue = (value: unknown): unknown => {
   if (typeof value === "string") return redactSecretsInText(value);
@@ -236,13 +239,16 @@ export const copyNodeData = (node: StoredNode): Record<string, unknown> => {
   const { headers, ...rest } = copyTriggerData(node.type, visible);
   const copy = copyValue(rest) as Record<string, unknown>;
 
+  if (typeof copy.body === "string") {
+    copy.body = copy.body.replace(SECRET_JSON_TEXT, "$1");
+  }
   if (Array.isArray(headers)) copy.headers = headers.map(copyHeader);
   for (const field of ["endpoint", "feedUrl"]) {
     const address = rest[field];
     if (typeof address !== "string") continue;
     copy[field] =
       redactSecretsInText(address) === address
-        ? address.replace(SECRET_QUERY, "$1")
+        ? address.replace(SECRET_QUERY, "$1").replace(URL_LOGIN, "$1")
         : "";
   }
   return copy;

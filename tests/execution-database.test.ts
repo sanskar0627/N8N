@@ -7,6 +7,11 @@ import {
   reapAbandonedExecutions,
 } from "../src/features/executions/lib/execution-store";
 import {
+  MAX_HELD_PER_USER,
+  openRunData,
+  TOO_MUCH_DATA_MESSAGE,
+} from "../src/features/executions/lib/run-data";
+import {
   type StatusMessage,
   subscribeToWorkflow,
 } from "../src/features/executions/lib/status-bus";
@@ -389,3 +394,30 @@ test(
     );
   },
 );
+
+test("a run stops when its owner holds too much data", options, async () => {
+  const workflow = await createWorkflow(
+    [
+      { key: "t", type: "MANUAL_TRIGGER" },
+      {
+        key: "s",
+        type: "SET_DATA",
+        data: { variableName: "s", mode: "text", content: "a".repeat(2_000) },
+      },
+    ],
+    [["t", "s"]],
+  );
+  const other = openRunData(userId);
+  assert.ok(other.hold("a".repeat(MAX_HELD_PER_USER - 1_000)));
+  const stopped = await runAndRead(workflow);
+  assert.equal(stopped.row.status, "FAILED");
+  assert.equal(stopped.row.error, TOO_MUCH_DATA_MESSAGE);
+  assert.equal(stopped.statuses.s, "error");
+
+  const refused = await runAndRead(workflow, { webhook: "a".repeat(2_000) });
+  assert.equal(refused.row.status, "FAILED");
+  assert.deepEqual(refused.statuses, {});
+
+  other.release();
+  assert.equal((await runAndRead(workflow)).row.status, "SUCCESS");
+});

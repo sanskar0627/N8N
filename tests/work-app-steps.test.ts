@@ -662,3 +662,10 @@ test("work app tokens never show up in results", () => {
     assert.equal(redactSecretsInText(`x ${token} y`), "x [redacted] y");
   }
 });
+
+test("very long values are read without freezing the server", () => {
+  const startedAt = performance.now();
+  assert.equal(parseDate(`1 Jan 2026 ${"(Z".repeat(100_000)}`), null);
+  assert.equal(toNotionBlocks(`a${" ".repeat(99_000)}b`).length, 1);
+  assert.ok(performance.now() - startedAt < 500);
+});

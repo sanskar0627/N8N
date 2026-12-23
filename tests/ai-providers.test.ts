@@ -327,6 +327,13 @@ test("reads JSON with text around it but not plain values", () => {
   assert.deepEqual(parseJsonAnswer("[1,2]"), [1, 2]);
   assert.equal(parseJsonAnswer('"good"'), null);
   assert.equal(parseJsonAnswer("{broken"), null);
+  assert.deepEqual(parseJsonAnswer("```\n[1]\n```"), [1]);
+});
+
+test("an answer full of spaces is read without freezing the server", () => {
+  const startedAt = performance.now();
+  assert.equal(parseJsonAnswer(`\`\`\`${" ".repeat(50_000)}x`), null);
+  assert.ok(performance.now() - startedAt < 500);
 });
 
 test("later steps are offered the fields of a JSON answer", () => {

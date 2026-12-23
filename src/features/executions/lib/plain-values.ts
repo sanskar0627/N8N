@@ -26,7 +26,10 @@ const isRealDay = (year: number, month: number, day: number) => {
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
+const MAX_DATE_LENGTH = 100;
+
 export const parseDate = (value: string): string | null => {
+  if (value.length > MAX_DATE_LENGTH) return null;
   const iso = value.match(ISO_DATE);
   if (iso) {
     const [, year, month, day, time, zone] = iso;

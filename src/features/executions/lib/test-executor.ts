@@ -1,8 +1,26 @@
 import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import { runNode } from "@/features/executions/lib/run-node";
 import type { WorkflowContext } from "@/features/executions/types";
+import { createRateLimiter } from "@/features/triggers/lib/rate-limit";
 import { NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
+
+const TESTS_PER_MINUTE = 60;
+const MAX_TESTS_AT_ONCE = 5;
+
+const allowTest = createRateLimiter(TESTS_PER_MINUTE);
+const testsRunning = new Map<string, number>();
+
+const claimTest = (userId: string) => {
+  const running = testsRunning.get(userId) ?? 0;
+  if (running >= MAX_TESTS_AT_ONCE || !allowTest(userId).allowed) return null;
+  testsRunning.set(userId, running + 1);
+  return () => {
+    const left = (testsRunning.get(userId) ?? 1) - 1;
+    if (left > 0) testsRunning.set(userId, left);
+    else testsRunning.delete(userId);
+  };
+};
 
 const TRIGGER_NODE_TYPES: NodeType[] = [
   NodeType.INITIAL,
@@ -46,6 +64,14 @@ export async function executeNodeForTest(
     nodeType,
     nodeData: providedNodeData,
   } = params;
+
+  const release = claimTest(userId);
+  if (!release) {
+    return {
+      success: false,
+      error: "Too many step tests at once. Wait a moment, then try again.",
+    };
+  }
 
   try {
     const node = await prisma.node.findFirst({
@@ -104,5 +130,7 @@ export async function executeNodeForTest(
       success: false,
       error: toUserErrorMessage(error),
     };
+  } finally {
+    release();
   }
 }

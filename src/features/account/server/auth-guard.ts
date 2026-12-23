@@ -16,6 +16,7 @@ export const PRIVATE_AUTH_PATHS = [
   "/list-sessions",
   "/unlink-account",
   "/delete-user/callback",
+  "/verify-password",
 ];
 
 const refuse = (code: string, message: string) =>

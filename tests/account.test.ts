@@ -19,6 +19,7 @@ import {
   isFreshSession,
 } from "../src/features/account/lib/sign-in-methods";
 import { PRIVATE_AUTH_PATHS } from "../src/features/account/server/auth-guard";
+import { getLinkErrorMessage } from "../src/features/settings/link-errors";
 import {
   auth,
   DELETE_ACCOUNT_LIMIT,
@@ -51,7 +52,11 @@ test("a session counts as fresh for one day after signing in", () => {
 
 test("endpoints that leak tokens or skip the guards are closed", () => {
   assert.deepEqual(auth.options.disabledPaths, PRIVATE_AUTH_PATHS);
-  for (const path of ["/list-sessions", "/unlink-account"]) {
+  for (const path of [
+    "/list-sessions",
+    "/unlink-account",
+    "/verify-password",
+  ]) {
     assert.ok(PRIVATE_AUTH_PATHS.includes(path));
   }
 });
@@ -114,4 +119,14 @@ test("a time zone is only used when it exists", () => {
     false,
   );
   assert.deepEqual(readPreferences("broken"), { timeZone: null });
+});
+
+test("any error code in the address gives a sentence", () => {
+  for (const code of ["constructor", "__proto__", "unable_to_link_account"]) {
+    assert.equal(
+      getLinkErrorMessage(code),
+      "We couldn't connect that account. Try again.",
+    );
+  }
+  assert.equal(getLinkErrorMessage(undefined), null);
 });

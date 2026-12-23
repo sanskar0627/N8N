@@ -206,6 +206,10 @@ test("keeps secrets and database internals out of error messages", () => {
   const databaseError = new Error('Invalid `prisma.node.findFirst()` in "db"');
   databaseError.name = "PrismaClientKnownRequestError";
   assert.match(toUserErrorMessage(databaseError), /on our side/);
+  assert.match(
+    toUserErrorMessage(new Error("timeout exceeded when trying to connect")),
+    /on our side/,
+  );
   assert.ok(toUserErrorMessage(new Error("x".repeat(5_000))).length < 1_100);
 });
 

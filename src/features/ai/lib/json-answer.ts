@@ -1,4 +1,14 @@
-const FENCE = /^```[\w-]*\s*([\s\S]*?)\s*```$/;
+const FENCE = "```";
+
+const withoutFence = (value: string) =>
+  value.length >= 2 * FENCE.length &&
+  value.startsWith(FENCE) &&
+  value.endsWith(FENCE)
+    ? value
+        .slice(FENCE.length, -FENCE.length)
+        .replace(/^[\w-]*/, "")
+        .trim()
+    : value;
 
 const parseContainer = (value: string): object | null => {
   try {
@@ -16,8 +26,7 @@ const cutOut = (value: string, open: string, close: string) => {
 };
 
 export const parseJsonAnswer = (answer: string): object | null => {
-  const trimmed = answer.trim();
-  const inner = trimmed.match(FENCE)?.[1] ?? trimmed;
+  const inner = withoutFence(answer.trim());
   return (
     parseContainer(inner) ??
     parseContainer(cutOut(inner, "{", "}")) ??

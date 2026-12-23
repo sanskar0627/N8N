@@ -11,6 +11,10 @@ import {
   loadWorkflowGraph,
   type WorkflowGraph,
 } from "@/features/executions/lib/load-graph";
+import {
+  openRunData,
+  TOO_MUCH_DATA_MESSAGE,
+} from "@/features/executions/lib/run-data";
 import { runNode } from "@/features/executions/lib/run-node";
 import {
   hasTooManyRuns,
@@ -22,6 +26,7 @@ import {
   publishRunFinished,
   publishRunStarted,
 } from "@/features/executions/lib/status-bus";
+import { getStepVariable } from "@/features/executions/lib/variable-name";
 import { WorkflowValidationError } from "@/features/executions/lib/workflow-error";
 import {
   buildExecutionPlan,
@@ -53,6 +58,7 @@ type RunParams = {
   nodes: PlanNode[];
   connections: PlanConnection[];
   options: StartWorkflowOptions;
+  hold: (value: unknown) => boolean;
 };
 
 const runPlan = async ({
@@ -62,6 +68,7 @@ const runPlan = async ({
   nodes,
   connections,
   options,
+  hold,
 }: RunParams) => {
   const deadline = Date.now() + MAX_RUN_MS;
   const { failures, ...outcome } = await runSteps({
@@ -70,13 +77,13 @@ const runPlan = async ({
     nodes,
     connections,
     initialData: options.initialData,
-    runStep: (node, context) => {
+    runStep: async (node, context) => {
       if (Date.now() > deadline) {
         throw new NonRetriableError(
           "This run took longer than 30 minutes and was stopped.",
         );
       }
-      return runNode({
+      const result = await runNode({
         node,
         workflowId,
         userId,
@@ -85,6 +92,10 @@ const runPlan = async ({
         timeoutMs: options.nodeTimeoutMs,
         hops: options.hops,
       });
+      if (!hold(result[getStepVariable(node) ?? ""])) {
+        throw new NonRetriableError(TOO_MUCH_DATA_MESSAGE);
+      }
+      return result;
     },
   });
 
@@ -99,6 +110,19 @@ const runPlan = async ({
     failures.length > 0 ? "FAILED" : "SUCCESS",
     message,
   );
+};
+
+const refuseRun = async (
+  workflowId: string,
+  executionId: string,
+  hops?: number,
+) => {
+  const message = await finishExecution(executionId, {
+    context: {},
+    error: new NonRetriableError(TOO_MUCH_DATA_MESSAGE),
+    hops,
+  });
+  publishRunFinished(workflowId, executionId, "FAILED", message);
 };
 
 export const startWorkflowDirect = async (
@@ -139,15 +163,21 @@ export const startWorkflowDirect = async (
     }
 
     activeRuns.add(executionId);
-    running = withRunSlot(workflow.userId, () =>
-      runPlan({
-        executionId,
-        workflowId,
-        userId: workflow.userId,
-        nodes,
-        connections,
-        options,
-      }),
+    const { hold, release } = openRunData(workflow.userId);
+    running = (
+      hold(options.initialData)
+        ? withRunSlot(workflow.userId, () =>
+            runPlan({
+              executionId,
+              workflowId,
+              userId: workflow.userId,
+              nodes,
+              connections,
+              options,
+              hold,
+            }),
+          )
+        : refuseRun(workflowId, executionId, options.hops)
     )
       .catch((error) => {
         console.error(
@@ -161,7 +191,10 @@ export const startWorkflowDirect = async (
           toUserErrorMessage(error),
         );
       })
-      .finally(() => activeRuns.delete(executionId));
+      .finally(() => {
+        release();
+        activeRuns.delete(executionId);
+      });
     return running;
   };
 

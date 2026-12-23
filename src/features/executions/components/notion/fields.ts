@@ -143,7 +143,7 @@ export const toNotionBlocks = (content: string) => {
   const paragraphs = content
     .replace(/\r\n?/g, "\n")
     .split(/\n{2,}/)
-    .map((paragraph) => paragraph.replace(/^\n+|\s+$/g, ""))
+    .map((paragraph) => paragraph.replace(/^\n+/, "").trimEnd())
     .filter(Boolean);
   const kept = paragraphs.slice(0, MAX_BLOCKS - 1);
   const rest = paragraphs.slice(MAX_BLOCKS - 1).join("\n\n");

@@ -119,6 +119,16 @@ test("a copied request leaves typed-in keys behind", () => {
       body: '{"key":"[redacted]","name":"Ann"}',
     },
   );
+  assert.deepEqual(
+    copy({
+      endpoint: "https://ann:pa55word@a.dev/run?design=2&sig=abc",
+      body: '{"password": "hunter2","api_key":"{{a.key}}","page":"2","max_tokens":5}',
+    }),
+    {
+      endpoint: "https://a.dev/run?design=2&sig=",
+      body: '{"password": "","api_key":"{{a.key}}","page":"2","max_tokens":5}',
+    },
+  );
   assert.equal(
     copy({ endpoint: "https://hooks.slack.com/services/T0/B0/xyz" }).endpoint,
     "",
