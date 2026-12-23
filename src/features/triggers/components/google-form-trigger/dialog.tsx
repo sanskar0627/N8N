@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Loader2Icon, RotateCwIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Loader2Icon } from "lucide-react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/features/editor/components/copy-button";
@@ -13,12 +13,12 @@ import {
 } from "@/features/editor/components/node-dialog";
 import { SavedStepGate } from "@/features/editor/components/saved-step-gate";
 import { TriggerVariables } from "@/features/editor/components/trigger-variables";
-import {
-  getWebhookUrl,
-  WebhookUrlField,
-} from "@/features/editor/components/webhook-url-field";
 import { useEditor } from "@/features/editor/context";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
+import { LinkProblem } from "@/features/triggers/components/link-problem";
+import { NextStepButton } from "@/features/triggers/components/next-step-button";
+import { ReplaceSecret } from "@/features/triggers/components/replace-secret";
+import { getWebhookUrl } from "@/features/triggers/lib/webhook-url";
 import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 import { useTRPC } from "@/trpc/client";
@@ -38,9 +38,7 @@ export const GoogleFormTriggerDialog = ({ node, onClose }: StepDialogProps) => (
           <TriggerVariables type={NodeType.GOOGLE_FORM_TRIGGER} />
         </NodeDialogBody>
         <NodeDialogFooter>
-          <Button type="button" onClick={requestClose}>
-            Done
-          </Button>
+          <NextStepButton nodeId={node.id} onClose={requestClose} />
         </NodeDialogFooter>
       </SavedStepGate>
     )}
@@ -50,7 +48,6 @@ export const GoogleFormTriggerDialog = ({ node, onClose }: StepDialogProps) => (
 const GoogleFormSetup = ({ nodeId }: { nodeId: string }) => {
   const { workflowId, patchSavedNode } = useEditor();
   const trpc = useTRPC();
-  const [isRotating, setIsRotating] = useState(false);
   const { mutate, data, error, isPending } = useMutation(
     trpc.workflows.generateGoogleFormSecret.mutationOptions({
       onSuccess: () => patchSavedNode(nodeId, { [STORED_SECRET_FLAG]: true }),
@@ -69,7 +66,6 @@ const GoogleFormSetup = ({ nodeId }: { nodeId: string }) => {
   const secret = data?.secret;
 
   const rotate = () => {
-    setIsRotating(false);
     mutate(
       { workflowId, nodeId, rotate: true },
       {
@@ -104,17 +100,10 @@ const GoogleFormSetup = ({ nodeId }: { nodeId: string }) => {
             className="w-full"
           />
         ) : error && !isPending ? (
-          <div className="space-y-2 rounded-md border border-destructive/40 p-3 text-sm">
-            <p className="text-destructive">{error.message}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => mutate({ workflowId, nodeId, rotate: false })}
-            >
-              Try again
-            </Button>
-          </div>
+          <LinkProblem
+            message={error.message}
+            onRetry={() => mutate({ workflowId, nodeId, rotate: false })}
+          />
         ) : (
           <Button type="button" disabled className="w-full">
             <Loader2Icon aria-hidden className="animate-spin" />
@@ -123,46 +112,14 @@ const GoogleFormSetup = ({ nodeId }: { nodeId: string }) => {
         )}
       </section>
 
-      <WebhookUrlField url={webhookUrl} />
-
-      <section className="flex flex-col gap-3 rounded-md border p-3 text-sm sm:flex-row sm:items-center">
-        <p className="flex-1 text-muted-foreground">
-          {isRotating
-            ? "The script in your form will stop working until you replace it with the new one."
-            : "The script holds a private secret. If it leaks, make a new one."}
-        </p>
-        {isRotating ? (
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setIsRotating(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              onClick={rotate}
-            >
-              Replace secret
-            </Button>
-          </div>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={isPending || !secret}
-            onClick={() => setIsRotating(true)}
-          >
-            <RotateCwIcon aria-hidden />
-            New secret
-          </Button>
-        )}
-      </section>
+      <ReplaceSecret
+        explanation="The script holds a private secret. If it leaks, make a new one."
+        warning="The script in your form will stop working until you replace it with the new one."
+        actionLabel="New secret"
+        confirmLabel="Replace secret"
+        disabled={isPending || !secret}
+        onConfirm={rotate}
+      />
     </>
   );
 };

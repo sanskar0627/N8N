@@ -26,7 +26,7 @@ export const CopyField = ({
           autoComplete="off"
           value={value ?? ""}
           placeholder="Preparing..."
-          onFocus={(event) => event.target.select()}
+          onClick={(event) => event.currentTarget.select()}
           className="min-w-0 font-mono text-xs"
         />
         <CopyButton text={value ?? ""} label="Copy" disabled={!value} />

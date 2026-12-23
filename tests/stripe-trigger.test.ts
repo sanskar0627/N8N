@@ -9,6 +9,7 @@ import {
 import {
   buildStripeInitialData,
   getStripeEventId,
+  getStripePrice,
   shouldProcessStripeEvent,
 } from "../src/features/triggers/components/stripe-trigger/utils";
 
@@ -63,6 +64,8 @@ test("normalizes Stripe events for workflow templates", () => {
     livemode: false,
     objectId: "pi_123",
     amount: 4200,
+    total: 42,
+    price: "42.00 USD",
     currency: "usd",
     customerId: "cus_123",
     raw: stripeEvent.data.object,
@@ -111,4 +114,20 @@ test("scopes event ids and realtime channels", () => {
     getStripeEventId("workflow-1", "node-1", "event-1"),
     getStripeEventId("workflow-1", "node-2", "event-1"),
   );
+});
+
+test("shows prices in whole units for every kind of currency", () => {
+  assert.deepEqual(getStripePrice(2500, "usd"), {
+    total: 25,
+    price: "25.00 USD",
+  });
+  assert.deepEqual(getStripePrice(500, "jpy"), {
+    total: 500,
+    price: "500 JPY",
+  });
+  assert.equal(getStripePrice(5124, "kwd").price, "5.124 KWD");
+  assert.equal(getStripePrice(500, "isk").price, "5.00 ISK");
+  assert.equal(getStripePrice(100, "clp").price, "100 CLP");
+  assert.equal(getStripePrice(17500, "huf").price, "175.00 HUF");
+  assert.deepEqual(getStripePrice(null, "usd"), { total: null, price: null });
 });

@@ -15,7 +15,6 @@ import {
 } from "@/features/editor/components/node-dialog";
 import { SavedStepGate } from "@/features/editor/components/saved-step-gate";
 import { TriggerVariables } from "@/features/editor/components/trigger-variables";
-import { getWebhookUrl } from "@/features/editor/components/webhook-url-field";
 import { useEditor } from "@/features/editor/context";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
 import { CopyField } from "@/features/triggers/components/copy-field";
@@ -24,6 +23,7 @@ import { ListeningStatus } from "@/features/triggers/components/listening-status
 import { NextStepButton } from "@/features/triggers/components/next-step-button";
 import { ReplaceSecret } from "@/features/triggers/components/replace-secret";
 import { useTriggerLink } from "@/features/triggers/hooks/use-trigger-link";
+import { getWebhookUrl } from "@/features/triggers/lib/webhook-url";
 import { NodeType } from "@/generated/prisma/enums";
 import { useTRPC } from "@/trpc/client";
 import { GITHUB_EVENT_CHOICES, readGithubEvents, readOnlyNew } from "./events";
@@ -271,7 +271,7 @@ const SetupSteps = ({
 }) =>
   isConnected ? (
     <details className="text-sm">
-      <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <summary className="pointer-coarse:py-2 w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
         Show the setup steps
       </summary>
       <div className="mt-3">{children}</div>

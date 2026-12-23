@@ -126,7 +126,7 @@ const WebhookSetup = ({ nodeId }: { nodeId: string }) => {
           </Button>
         </div>
         <details className="text-sm">
-          <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+          <summary className="pointer-coarse:py-2 w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
             Send one from a terminal
           </summary>
           <div className="mt-2 space-y-2">
@@ -164,7 +164,7 @@ const WebhookSetup = ({ nodeId }: { nodeId: string }) => {
       />
 
       <details className="text-sm">
-        <summary className="w-fit cursor-pointer rounded-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <summary className="pointer-coarse:py-2 w-fit cursor-pointer rounded-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           Good to know
         </summary>
         <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted-foreground">

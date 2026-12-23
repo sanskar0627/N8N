@@ -4,10 +4,10 @@ import { getTriggerVariableName } from "@/features/executions/lib/variable-name"
 import { EVENT_TRIGGER_TYPES } from "@/features/executions/lib/workflow-plan";
 import { readSchedule } from "@/features/triggers/components/schedule-trigger/schema";
 import { buildScheduleData } from "@/features/triggers/components/schedule-trigger/utils";
-import { getExampleEvent } from "@/features/triggers/lib/example-events";
 import { readSample } from "@/features/triggers/lib/sample";
 import { NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
+import { getExampleEvent, isExampleEvent } from "./example-events";
 
 type LastRun = { startedAt: Date; event: unknown };
 
@@ -53,10 +53,13 @@ export const getTestEvent = async (
   }
 
   const sample = readSample(nodeData.sample);
-  const last = await findLastRun(workflowId, variable);
+  const lastRun = await findLastRun(workflowId, variable);
+  const isRealEvent =
+    lastRun && !isExampleEvent(node.type, { [variable]: lastRun.event });
+  const last = isRealEvent ? lastRun : undefined;
   if (last && (!sample || last.startedAt.toISOString() > sample.receivedAt)) {
     return { data: { [variable]: last.event }, source: "last" };
   }
   if (sample?.data[variable]) return { data: sample.data, source: "last" };
-  return { data: getExampleEvent(node.type), source: "example" };
+  return { data: getExampleEvent(node.type, nodeData), source: "example" };
 };

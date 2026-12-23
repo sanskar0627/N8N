@@ -4,8 +4,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
+import { SecretInput } from "@/components/secret-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -15,12 +15,10 @@ import {
 } from "@/features/editor/components/node-dialog";
 import { SavedStepGate } from "@/features/editor/components/saved-step-gate";
 import { TriggerVariables } from "@/features/editor/components/trigger-variables";
-import {
-  getWebhookUrl,
-  WebhookUrlField,
-} from "@/features/editor/components/webhook-url-field";
 import { useEditor } from "@/features/editor/context";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
+import { CopyField } from "@/features/triggers/components/copy-field";
+import { getWebhookUrl } from "@/features/triggers/lib/webhook-url";
 import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 import { useTRPC } from "@/trpc/client";
@@ -134,8 +132,9 @@ const StripeSetup = ({
       className="flex min-h-0 flex-1 flex-col"
     >
       <NodeDialogBody>
-        <WebhookUrlField
-          url={getWebhookUrl("/api/webhooks/stripe", workflowId, nodeId)}
+        <CopyField
+          label="Webhook URL"
+          value={getWebhookUrl("/api/webhooks/stripe", workflowId, nodeId)}
         />
 
         <section className="space-y-3">
@@ -162,9 +161,9 @@ const StripeSetup = ({
               </span>
             )}
           </div>
-          <Input
+          <SecretInput
             id={`${id}-secret`}
-            type="password"
+            label="signing secret"
             autoComplete="off"
             value={secret}
             onChange={(event) => {
