@@ -1,6 +1,8 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { after, type NextRequest, NextResponse } from "next/server";
 import { readNodeSecretSafe } from "@/features/credentials/lib/node-secret";
-import { executeWorkflowDirect } from "@/features/executions/lib/direct-executor";
+import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
+import { readLimitedRequestBody } from "@/features/executions/lib/limited-response";
+import { startTriggeredWorkflow } from "@/features/executions/lib/start-workflow";
 import { googleFormWebhookPayloadSchema } from "@/features/triggers/components/google-form-trigger/schema";
 import {
   buildGoogleFormInitialData,
@@ -9,8 +11,6 @@ import {
 } from "@/features/triggers/components/google-form-trigger/utils";
 import { NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
-
-export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -61,8 +61,8 @@ export async function POST(request: NextRequest) {
 
   let body: unknown;
   try {
-    const rawBody = await request.text();
-    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
+    const rawBody = await readLimitedRequestBody(request, MAX_BODY_BYTES);
+    if (rawBody === null) {
       return errorResponse("Request body is too large", 413);
     }
     body = JSON.parse(rawBody);
@@ -86,18 +86,32 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await executeWorkflowDirect(workflowId, undefined, {
+    const { duplicate, run } = await startTriggeredWorkflow(workflowId, {
       initialData: buildGoogleFormInitialData(payload.data),
-      eventId: getGoogleFormEventId(workflowId, payload.data.responseId),
+      eventId: getGoogleFormEventId(
+        workflowId,
+        nodeId,
+        payload.data.responseId,
+        payload.data.timestamp,
+      ),
       startNodeId: nodeId,
     });
+    after(run);
 
     return NextResponse.json(
-      { success: true, message: "Google Form submission accepted" },
+      {
+        success: true,
+        message: duplicate
+          ? "Google Form submission was already received"
+          : "Google Form submission accepted",
+      },
       { status: 202 },
     );
   } catch (error) {
-    console.error("[google-form webhook] execution failed:", error);
-    return errorResponse("Failed to run workflow execution", 500);
+    console.error(
+      "[google-form webhook] could not start run:",
+      toUserErrorMessage(error),
+    );
+    return errorResponse("Failed to start workflow execution", 500);
   }
 }

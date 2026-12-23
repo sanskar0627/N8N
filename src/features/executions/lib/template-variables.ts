@@ -1,63 +1,175 @@
 import Handlebars from "handlebars";
 import type { WorkflowContext } from "@/features/executions/types";
 
-type AstValue = {
+type AstNode = {
   type?: string;
-  original?: string;
-  params?: AstValue[];
-  [key: string]: unknown;
+  data?: boolean;
+  depth?: number;
+  parts?: unknown[];
+  path?: AstNode;
+  params?: AstNode[];
+  hash?: { pairs?: Array<{ value: AstNode }> };
+  program?: AstNode;
+  inverse?: AstNode;
+  body?: AstNode[];
+  blockParams?: string[];
 };
 
+export type TemplateReference = {
+  parts: string[];
+  optional: boolean;
+  printed: boolean;
+};
+
+type Scope = { blockParams: string[] };
+
 const UNSAFE_PATH_PARTS = new Set(["__proto__", "constructor", "prototype"]);
+const HELPERS = new Set(["each", "if", "json", "lookup", "unless", "with"]);
+const SAME_CONTEXT_HELPERS = new Set(["if", "unless"]);
+const PLAIN_SEGMENT = /^[\p{L}\p{N}_$-]+$/u;
 
-const isContextPath = (path: string) =>
-  path.length > 0 &&
-  !path.startsWith("@") &&
-  !path.startsWith("../") &&
-  path !== "this";
+export const separateClosingBrace = (template: string) =>
+  template.replace(/(?<!\{)(\{\{[^{}]*\}\})(?=\})/g, "$1 ");
 
-const collectTemplatePaths = (template: string, paths: Set<string>) => {
-  const ast = Handlebars.parse(template) as unknown as AstValue;
+export const collectTemplateReferences = (
+  template: string,
+): TemplateReference[] => {
+  const references: TemplateReference[] = [];
 
-  const visit = (
-    value: unknown,
-    parent?: AstValue,
-    parentKey?: string,
-  ): void => {
-    if (Array.isArray(value)) {
-      value.forEach((item) => {
-        visit(item, parent, parentKey);
-      });
+  const visitPath = (
+    node: AstNode,
+    scopes: Scope[],
+    flags: { optional: boolean; printed: boolean },
+  ) => {
+    const parts = (node.parts ?? []).filter(
+      (part): part is string => typeof part === "string",
+    );
+
+    if (node.data) {
+      if (parts[0] === "root" && parts.length > 1) {
+        references.push({ parts: parts.slice(1), ...flags });
+      }
       return;
     }
 
-    if (!value || typeof value !== "object") {
-      return;
-    }
-
-    const node = value as AstValue;
-    if (node.type === "PathExpression" && node.original) {
-      const isHelperName =
-        parentKey === "path" &&
-        (parent?.type === "BlockStatement" ||
-          parent?.type === "SubExpression" ||
-          ((parent?.type === "MustacheStatement" ||
-            parent?.type === "Decorator") &&
-            (parent.params?.length ?? 0) > 0));
-
-      if (!isHelperName && isContextPath(node.original)) {
-        paths.add(node.original);
-      }
-    }
-
-    for (const [key, child] of Object.entries(node)) {
-      if (key !== "loc") {
-        visit(child, node, key);
-      }
+    const depth = node.depth ?? 0;
+    const isBlockParam = scopes.some((scope) =>
+      scope.blockParams.includes(parts[0]),
+    );
+    if (parts.length > 0 && depth === scopes.length && !isBlockParam) {
+      references.push({ parts, ...flags });
     }
   };
 
-  visit(ast);
+  const visitCall = (node: AstNode, scopes: Scope[], optional: boolean) => {
+    for (const param of [
+      ...(node.params ?? []),
+      ...(node.hash?.pairs ?? []).map((pair) => pair.value),
+    ]) {
+      visit(param, scopes, optional);
+    }
+  };
+
+  const helperName = (node: AstNode) => {
+    const parts = node.path?.parts ?? [];
+    return parts.length === 1 && !node.path?.data && !node.path?.depth
+      ? String(parts[0])
+      : "";
+  };
+
+  const visitBlock = (node: AstNode, scopes: Scope[]) => {
+    const name = helperName(node);
+    const isHelper = HELPERS.has(name) || (node.params?.length ?? 0) > 0;
+    const isCondition = SAME_CONTEXT_HELPERS.has(name);
+
+    visitCall(node, scopes, true);
+    if (!isHelper && node.path) {
+      visitPath(node.path, scopes, { optional: true, printed: false });
+    }
+
+    visit(
+      node.program,
+      isCondition
+        ? scopes
+        : [...scopes, { blockParams: node.program?.blockParams ?? [] }],
+      true,
+    );
+    visit(node.inverse, scopes, true);
+  };
+
+  const visit = (
+    node: AstNode | null | undefined,
+    scopes: Scope[],
+    optional: boolean,
+  ): void => {
+    switch (node?.type) {
+      case "Program":
+        for (const statement of node.body ?? []) {
+          visit(statement, scopes, optional);
+        }
+        break;
+      case "MustacheStatement":
+        if (
+          node.path?.type === "PathExpression" &&
+          !node.params?.length &&
+          !HELPERS.has(helperName(node))
+        ) {
+          visitPath(node.path, scopes, { optional, printed: true });
+        }
+        visitCall(node, scopes, optional);
+        break;
+      case "BlockStatement":
+        visitBlock(node, scopes);
+        break;
+      case "SubExpression":
+        visitCall(node, scopes, optional);
+        break;
+      case "PathExpression":
+        visitPath(node, scopes, { optional, printed: false });
+        break;
+    }
+  };
+
+  visit(
+    Handlebars.parse(separateClosingBrace(template)) as unknown as AstNode,
+    [],
+    false,
+  );
+  return references;
+};
+
+export const formatVariablePath = (parts: string[]) =>
+  parts
+    .map((part) => (PLAIN_SEGMENT.test(part) ? part : `[${part}]`))
+    .join(".");
+
+const parseVariablePath = (path: string) =>
+  [...path.matchAll(/\[([^\]]*)\]|([^.[\]]+)/g)].map(
+    (match) => match[1] ?? match[2],
+  );
+
+export const collectNodeTemplates = (
+  data: Record<string, unknown>,
+): string[] => {
+  const templates: string[] = [];
+
+  const search = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (value.includes("{{")) {
+        templates.push(value);
+      }
+    } else if (Array.isArray(value)) {
+      value.forEach(search);
+    } else if (value && typeof value === "object") {
+      Object.values(value).forEach(search);
+    }
+  };
+
+  const ignoresBody =
+    typeof data.method === "string" &&
+    !["POST", "PUT", "PATCH"].includes(data.method);
+  search(ignoresBody ? { ...data, body: undefined } : data);
+  return templates;
 };
 
 export const extractTemplateVariables = (
@@ -65,27 +177,14 @@ export const extractTemplateVariables = (
 ): string[] => {
   const paths = new Set<string>();
 
-  const searchValue = (value: unknown): void => {
-    if (typeof value === "string" && value.includes("{{")) {
-      try {
-        collectTemplatePaths(value, paths);
-      } catch {
-        // Invalid templates are reported by the executor with field context.
+  for (const template of collectNodeTemplates(data)) {
+    try {
+      for (const reference of collectTemplateReferences(template)) {
+        paths.add(formatVariablePath(reference.parts));
       }
-      return;
-    }
+    } catch {}
+  }
 
-    if (Array.isArray(value)) {
-      value.forEach(searchValue);
-      return;
-    }
-
-    if (value && typeof value === "object") {
-      Object.values(value).forEach(searchValue);
-    }
-  };
-
-  searchValue(data);
   return [...paths].sort();
 };
 
@@ -105,14 +204,14 @@ export const buildContextFromVariables = (
   values: Record<string, string>,
 ): WorkflowContext => {
   const context: WorkflowContext = {};
-  const entries = Object.entries(values).sort(
-    ([first], [second]) => first.split(".").length - second.split(".").length,
-  );
+  const entries = Object.entries(values)
+    .map(([path, value]) => ({ parts: parseVariablePath(path), value }))
+    .sort((first, second) => first.parts.length - second.parts.length);
 
-  for (const [path, rawValue] of entries) {
-    const parts = path.split(".").filter(Boolean);
+  for (const { parts, value } of entries) {
+    const lastPart = parts.at(-1);
     if (
-      parts.length === 0 ||
+      lastPart === undefined ||
       parts.some((part) => UNSAFE_PATH_PARTS.has(part))
     ) {
       continue;
@@ -120,21 +219,16 @@ export const buildContextFromVariables = (
 
     let current = context;
     for (const part of parts.slice(0, -1)) {
-      const existing = current[part];
-      if (
-        !existing ||
-        typeof existing !== "object" ||
-        Array.isArray(existing)
-      ) {
+      if (!current[part] || typeof current[part] !== "object") {
         current[part] = {};
       }
       current = current[part] as Record<string, unknown>;
     }
 
-    const lastPart = parts.at(-1);
-    if (lastPart) {
-      current[lastPart] = parseMockValue(rawValue);
+    if (value.trim() === "" && Object.hasOwn(current, lastPart)) {
+      continue;
     }
+    current[lastPart] = parseMockValue(value);
   }
 
   return context;

@@ -1,10 +1,26 @@
 import http from "node:http";
 import https from "node:https";
-import { Readable } from "node:stream";
+import type { TcpNetConnectOpts } from "node:net";
+import { pipeline, Readable } from "node:stream";
+import zlib from "node:zlib";
 
 export type PinnedAddress = {
   address: string;
   family: number;
+};
+
+export type PinnedResponse = {
+  status: number;
+  statusText: string;
+  headers: Headers;
+  body: ReadableStream<Uint8Array> | null;
+};
+
+type PinnedRequestInit = {
+  method: string;
+  headers: Headers;
+  body?: string;
+  signal?: AbortSignal;
 };
 
 type LookupCallback = (
@@ -12,6 +28,9 @@ type LookupCallback = (
   address: string | PinnedAddress[],
   family?: number,
 ) => void;
+
+const CONNECT_ATTEMPT_TIMEOUT_MS = 2_000;
+const NO_BODY_STATUSES = [204, 205, 304];
 
 export const createPinnedLookup = (addresses: PinnedAddress[]) => {
   return (
@@ -42,66 +61,93 @@ export const createPinnedLookup = (addresses: PinnedAddress[]) => {
 const toHeaders = (headers: http.IncomingHttpHeaders) => {
   const result = new Headers();
   for (const [key, value] of Object.entries(headers)) {
-    if (value === undefined) {
-      continue;
+    for (const item of Array.isArray(value) ? value : [value ?? ""]) {
+      result.append(key, item);
     }
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        result.append(key, item);
-      }
-      continue;
-    }
-    result.set(key, value);
   }
   return result;
 };
 
-export const createPinnedFetch = (addresses: PinnedAddress[]): typeof fetch => {
-  const lookup = createPinnedLookup(addresses);
+const createDecoder = (encoding: string | null) => {
+  switch (encoding?.trim().toLowerCase()) {
+    case "gzip":
+    case "x-gzip":
+      return zlib.createGunzip();
+    case "deflate":
+      return zlib.createInflate();
+    case "br":
+      return zlib.createBrotliDecompress();
+    default:
+      return null;
+  }
+};
 
-  return async (input, init = {}) => {
-    const url = new URL(
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url,
+const toBody = (
+  response: http.IncomingMessage,
+  method: string,
+  headers: Headers,
+) => {
+  if (
+    method === "HEAD" ||
+    NO_BODY_STATUSES.includes(response.statusCode ?? 0)
+  ) {
+    response.resume();
+    return null;
+  }
+
+  const decoder = createDecoder(headers.get("content-encoding"));
+  if (!decoder) {
+    return Readable.toWeb(response) as ReadableStream<Uint8Array>;
+  }
+
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  pipeline(response, decoder, () => {});
+  return Readable.toWeb(decoder) as ReadableStream<Uint8Array>;
+};
+
+export const pinnedRequest = (
+  url: URL,
+  addresses: PinnedAddress[],
+  { method, headers, body, signal }: PinnedRequestInit,
+): Promise<PinnedResponse> => {
+  const client = url.protocol === "https:" ? https : http;
+  const requestHeaders = Object.fromEntries(headers.entries());
+  requestHeaders["accept-encoding"] ??= "gzip, deflate, br";
+  requestHeaders["user-agent"] ??= "M9M";
+  if (body !== undefined) {
+    requestHeaders["content-length"] = String(Buffer.byteLength(body));
+  }
+
+  return new Promise((resolve, reject) => {
+    const request = client.request(
+      url,
+      {
+        method,
+        headers: requestHeaders,
+        lookup: createPinnedLookup(addresses),
+        autoSelectFamily: true,
+        autoSelectFamilyAttemptTimeout: CONNECT_ATTEMPT_TIMEOUT_MS,
+        agent: false,
+        signal,
+      } as https.RequestOptions & TcpNetConnectOpts,
+      (response) => {
+        try {
+          const responseHeaders = toHeaders(response.headers);
+          resolve({
+            status: response.statusCode ?? 0,
+            statusText: response.statusMessage ?? "",
+            body: toBody(response, method, responseHeaders),
+            headers: responseHeaders,
+          });
+        } catch (error) {
+          response.destroy();
+          reject(error);
+        }
+      },
     );
-    const client = url.protocol === "https:" ? https : http;
-    const method = init.method ?? "GET";
-    const headers = new Headers(init.headers);
-    const body =
-      typeof init.body === "string"
-        ? init.body
-        : init.body == null
-          ? undefined
-          : String(init.body);
 
-    return await new Promise<Response>((resolve, reject) => {
-      const request = client.request(
-        url,
-        {
-          method,
-          headers: Object.fromEntries(headers.entries()),
-          lookup,
-          signal: init.signal ?? undefined,
-        },
-        (response) => {
-          resolve(
-            new Response(Readable.toWeb(response) as ReadableStream, {
-              status: response.statusCode ?? 200,
-              statusText: response.statusMessage ?? "",
-              headers: toHeaders(response.headers),
-            }),
-          );
-        },
-      );
-
-      request.on("error", reject);
-      if (body) {
-        request.write(body);
-      }
-      request.end();
-    });
-  };
+    request.on("error", reject);
+    request.end(body);
+  });
 };

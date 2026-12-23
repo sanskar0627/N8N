@@ -9,19 +9,40 @@ export type SafeHttpTarget = {
 };
 
 const blockedNetworks = new BlockList();
-blockedNetworks.addSubnet("0.0.0.0", 8, "ipv4");
-blockedNetworks.addSubnet("10.0.0.0", 8, "ipv4");
-blockedNetworks.addSubnet("100.64.0.0", 10, "ipv4");
-blockedNetworks.addSubnet("127.0.0.0", 8, "ipv4");
-blockedNetworks.addSubnet("169.254.0.0", 16, "ipv4");
-blockedNetworks.addSubnet("172.16.0.0", 12, "ipv4");
-blockedNetworks.addSubnet("192.168.0.0", 16, "ipv4");
-blockedNetworks.addSubnet("224.0.0.0", 4, "ipv4");
-blockedNetworks.addAddress("255.255.255.255", "ipv4");
-blockedNetworks.addAddress("::", "ipv6");
-blockedNetworks.addAddress("::1", "ipv6");
-blockedNetworks.addSubnet("fc00::", 7, "ipv6");
-blockedNetworks.addSubnet("fe80::", 10, "ipv6");
+for (const [network, prefix] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.88.99.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
+] as const) {
+  blockedNetworks.addSubnet(network, prefix, "ipv4");
+}
+for (const [network, prefix] of [
+  ["2001::", 23],
+  ["2001:db8::", 32],
+  ["2002::", 16],
+  ["3fff::", 20],
+] as const) {
+  blockedNetworks.addSubnet(network, prefix, "ipv6");
+}
+
+const publicIpv6 = new BlockList();
+publicIpv6.addSubnet("2000::", 3, "ipv6");
+
+const embeddedIpv4 = new BlockList();
+embeddedIpv4.addSubnet("::ffff:0:0", 96, "ipv6");
+embeddedIpv4.addSubnet("64:ff9b::", 96, "ipv6");
 
 const FORBIDDEN_HEADER_NAMES = new Set([
   "connection",
@@ -48,24 +69,31 @@ export const isBlockedHostname = (hostname: string) => {
   return BLOCKED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
 };
 
-export const isBlockedIpAddress = (ip: string): boolean => {
-  const normalized = ip.toLowerCase();
-  if (normalized.startsWith("::ffff:")) {
-    const mapped = ip.slice(ip.toLowerCase().indexOf("::ffff:") + 7);
-    if (isIP(mapped) === 4) {
-      return isBlockedIpAddress(mapped);
-    }
+const lastIpv4 = (ip: string) => {
+  const dotted = ip.match(/\d+\.\d+\.\d+\.\d+$/)?.[0];
+  if (dotted) {
+    return dotted;
   }
 
+  const canonical = new URL(`http://[${ip}]`).hostname.slice(1, -1);
+  const [high, low] = canonical.replace("::", ":0:").split(":").slice(-2);
+  const bits = [high, low].map((group) => Number.parseInt(group || "0", 16));
+  return bits.flatMap((group) => [group >> 8, group & 255]).join(".");
+};
+
+export const isBlockedIpAddress = (ip: string): boolean => {
   const version = isIP(ip);
   if (version === 4) {
     return blockedNetworks.check(ip, "ipv4");
   }
-  if (version === 6) {
-    return blockedNetworks.check(ip, "ipv6");
+  if (version !== 6 || ip.includes("%")) {
+    return true;
+  }
+  if (embeddedIpv4.check(ip, "ipv6")) {
+    return blockedNetworks.check(lastIpv4(ip), "ipv4");
   }
 
-  return true;
+  return !publicIpv6.check(ip, "ipv6") || blockedNetworks.check(ip, "ipv6");
 };
 
 export const sanitizeHttpHeaders = (headers: Record<string, string>) => {
@@ -115,15 +143,16 @@ export const assertSafeHttpUrl = async (
     );
   }
 
-  if (isIP(url.hostname)) {
-    if (isBlockedIpAddress(url.hostname)) {
+  const literal = url.hostname.replace(/^\[|\]$/g, "");
+  if (isIP(literal)) {
+    if (isBlockedIpAddress(literal)) {
       throw new NonRetriableError(
         "HTTP Request node: Endpoint host is not allowed.",
       );
     }
     return {
       url,
-      addresses: [{ address: url.hostname, family: isIP(url.hostname) }],
+      addresses: [{ address: literal, family: isIP(literal) }],
     };
   }
 
@@ -146,5 +175,6 @@ export const assertSafeHttpUrl = async (
     );
   }
 
+  addresses.sort((a, b) => a.family - b.family);
   return { url, addresses };
 };

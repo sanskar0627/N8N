@@ -44,7 +44,8 @@ export const generateGoogleFormScript = (
       var response = UrlFetchApp.fetch(webhookUrl, options);
       var status = response.getResponseCode();
       if (status >= 200 && status < 300) return;
-      lastError = new Error("M9M webhook returned HTTP " + status);
+      lastError = new Error("M9M webhook returned HTTP " + status + ": " + response.getContentText());
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) break;
     } catch (error) {
       lastError = error;
     }

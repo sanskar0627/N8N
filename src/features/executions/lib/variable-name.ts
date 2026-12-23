@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NodeType } from "@/generated/prisma/enums";
 
 const VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -11,11 +12,22 @@ export const variableNameSchema = z
   });
 
 type NodeWithData = {
+  type?: string | null;
   data?: Record<string, unknown>;
 };
 
+const TRIGGER_VARIABLE_NAMES: Record<string, string> = {
+  [NodeType.GOOGLE_FORM_TRIGGER]: "googleForm",
+  [NodeType.STRIPE_TRIGGER]: "stripe",
+};
+
+export const getTriggerVariableName = (type: string | null | undefined) =>
+  TRIGGER_VARIABLE_NAMES[type ?? ""];
+
 export const findDuplicateVariableNames = (nodes: NodeWithData[]) => {
-  const seen = new Set<string>();
+  const seen = new Set<string>(
+    nodes.flatMap((node) => getTriggerVariableName(node.type) ?? []),
+  );
   const duplicates = new Set<string>();
 
   for (const node of nodes) {

@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import toposort from "toposort";
+import { WorkflowValidationError } from "@/features/executions/lib/workflow-error";
 import type { Connection, Node } from "@/generated/prisma/client";
 import { inngest } from "./client";
 
@@ -48,7 +49,6 @@ export const topologicalSort = <T extends GraphNode>(
   if (nodes.length === 0) return [];
   if (connections.length === 0) return nodes;
 
-  // Directed edges: source runs before target.
   const edges: [string, string][] = connections.map((connection) => [
     connection.fromNodeId,
     connection.toNodeId,
@@ -60,7 +60,9 @@ export const topologicalSort = <T extends GraphNode>(
     sortedNodeIds = [...new Set(toposort(edges))];
   } catch (error) {
     if (error instanceof Error && error.message.includes("Cyclic")) {
-      throw new Error("Workflow contains a cycle!");
+      throw new WorkflowValidationError(
+        "This workflow contains a loop. Remove the connection that leads back to an earlier step.",
+      );
     }
     throw error;
   }
@@ -85,6 +87,10 @@ export const shouldUseInngest = () => {
     process.env.NODE_ENV !== "production" && Boolean(process.env.INNGEST_DEV)
   );
 };
+
+export const isInngestEndpointEnabled = () =>
+  process.env.NODE_ENV !== "production" ||
+  Boolean(process.env.INNGEST_SIGNING_KEY);
 
 export const sendWorkflowExecution = async ({
   eventId,

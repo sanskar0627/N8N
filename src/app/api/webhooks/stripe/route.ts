@@ -1,7 +1,9 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { after, type NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { readNodeSecretSafe } from "@/features/credentials/lib/node-secret";
-import { executeWorkflowDirect } from "@/features/executions/lib/direct-executor";
+import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
+import { readLimitedRequestBody } from "@/features/executions/lib/limited-response";
+import { startTriggeredWorkflow } from "@/features/executions/lib/start-workflow";
 import { stripeEventTypesSchema } from "@/features/triggers/components/stripe-trigger/schema";
 import {
   buildStripeInitialData,
@@ -10,8 +12,6 @@ import {
 } from "@/features/triggers/components/stripe-trigger/utils";
 import { NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
-
-export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 512 * 1024;
 const stripe = new Stripe("sk_test_m9m_webhook_verification");
@@ -64,14 +64,14 @@ export async function POST(request: NextRequest) {
     return errorResponse("Invalid Stripe signature", 400);
   }
 
-  let rawBody: string;
+  let rawBody: string | null;
   try {
-    rawBody = await request.text();
+    rawBody = await readLimitedRequestBody(request, MAX_BODY_BYTES);
   } catch {
     return errorResponse("Could not read request body", 400);
   }
 
-  if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
+  if (rawBody === null) {
     return errorResponse("Request body is too large", 413);
   }
 
@@ -98,18 +98,26 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await executeWorkflowDirect(workflowId, undefined, {
+    const { duplicate, run } = await startTriggeredWorkflow(workflowId, {
       initialData: buildStripeInitialData(event),
       eventId: getStripeEventId(workflowId, nodeId, event.id),
       startNodeId: nodeId,
     });
+    after(run);
 
     return NextResponse.json(
-      { received: true, eventId: event.id },
+      {
+        received: true,
+        eventId: event.id,
+        ...(duplicate ? { duplicate: true } : {}),
+      },
       { status: 202 },
     );
   } catch (error) {
-    console.error("[stripe webhook] execution failed:", error);
-    return errorResponse("Failed to run workflow execution", 500);
+    console.error(
+      "[stripe webhook] could not start run:",
+      toUserErrorMessage(error),
+    );
+    return errorResponse("Failed to start workflow execution", 500);
   }
 }

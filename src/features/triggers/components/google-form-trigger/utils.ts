@@ -22,10 +22,12 @@ export const buildGoogleFormInitialData = (
 
 export const getGoogleFormEventId = (
   workflowId: string,
+  nodeId: string,
   responseId: string,
+  timestamp: string,
 ) => {
   const digest = createHash("sha256")
-    .update(`${workflowId}:${responseId}`)
+    .update(JSON.stringify([workflowId, nodeId, responseId, timestamp]))
     .digest("hex");
   return `google-form-${digest}`;
 };

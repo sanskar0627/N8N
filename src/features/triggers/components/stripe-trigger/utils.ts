@@ -29,7 +29,7 @@ const getCustomerId = (value: unknown): string | null => {
 };
 
 export const buildStripeInitialData = (event: Stripe.Event) => {
-  const object = asRecord(event.data.object);
+  const object = asRecord(asRecord(event.data).object);
 
   return {
     stripe: {

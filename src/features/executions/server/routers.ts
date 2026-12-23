@@ -1,9 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { PAGINATION } from "@/config/constants";
+import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
 import { redactExecutionOutput } from "@/features/executions/lib/redact-execution-output";
 import { EXECUTION_STATUS_FILTERS } from "@/features/executions/params";
 import prisma from "@/lib/db";
+import { containsText, listInput } from "@/lib/list-input";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
 
 const executionListSelect = {
@@ -25,18 +26,17 @@ export const executionsRouter = createTRPCRouter({
   getOne: protectedProcedure
     .input(z.object({ id: z.string().min(1) }))
     .query(async ({ ctx, input }) => {
+      await reapAbandonedExecutions();
+
       const execution = await prisma.execution.findFirst({
         where: {
           id: input.id,
           workflow: { userId: ctx.auth.user.id },
         },
-        include: {
-          workflow: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
+        select: {
+          ...executionListSelect,
+          inngestEventId: true,
+          output: true,
         },
       });
 
@@ -50,24 +50,21 @@ export const executionsRouter = createTRPCRouter({
       return {
         ...execution,
         output: redactExecutionOutput(execution.output),
+        errorStack: null as string | null,
       };
     }),
 
   getMany: protectedProcedure
     .input(
       z.object({
-        page: z.number().min(1).default(PAGINATION.DEFAULT_PAGE),
-        pageSize: z
-          .number()
-          .min(PAGINATION.MIN_PAGE_SIZE)
-          .max(PAGINATION.MAX_PAGE_SIZE)
-          .default(PAGINATION.DEFAULT_PAGE_SIZE),
-        search: z.string().default(""),
+        ...listInput,
         workflowId: z.string().min(1).optional(),
         status: z.enum(EXECUTION_STATUS_FILTERS).nullish(),
       }),
     )
     .query(async ({ ctx, input }) => {
+      await reapAbandonedExecutions();
+
       const where = {
         status: input.status ?? undefined,
         workflow: {
@@ -75,10 +72,7 @@ export const executionsRouter = createTRPCRouter({
           ...(input.workflowId ? { id: input.workflowId } : {}),
           ...(input.search
             ? {
-                name: {
-                  contains: input.search,
-                  mode: "insensitive" as const,
-                },
+                name: containsText(input.search),
               }
             : {}),
         },
@@ -88,7 +82,7 @@ export const executionsRouter = createTRPCRouter({
         prisma.execution.findMany({
           where,
           select: executionListSelect,
-          orderBy: { startedAt: "desc" },
+          orderBy: [{ startedAt: "desc" }, { id: "desc" }],
           skip: (input.page - 1) * input.pageSize,
           take: input.pageSize,
         }),

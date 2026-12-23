@@ -1,8 +1,14 @@
 import { NonRetriableError } from "inngest";
-import ky from "ky";
 import { isAllowedWebhookUrl } from "@/features/credentials/lib/webhook-url";
+import { WEBHOOK_MESSAGE_CONFIG } from "@/features/executions/components/webhook-message/config";
+import { getAllowedMentions } from "@/features/executions/lib/discord-mentions";
 import { nodeStepId } from "@/features/executions/lib/step-id";
 import { resolveTemplate } from "@/features/executions/lib/template";
+import { describeMissingVariables } from "@/features/executions/lib/template-warnings";
+import {
+  postWebhookMessage,
+  truncateText,
+} from "@/features/executions/lib/webhook-message";
 import type { NodeExecutor } from "@/features/executions/types";
 import { CredentialType } from "@/generated/prisma/enums";
 
@@ -13,6 +19,9 @@ type DiscordData = {
   username?: string;
 };
 
+const LABEL = "Discord Node";
+const MAX_USERNAME_LENGTH = 80;
+
 export const discordExecutor: NodeExecutor<DiscordData> = async ({
   data,
   nodeId,
@@ -20,51 +29,48 @@ export const discordExecutor: NodeExecutor<DiscordData> = async ({
   step,
   signal,
 }) => {
-  if (!data.content) {
-    throw new NonRetriableError("Discord Node: Content is required");
+  const { variableName, webhookUrl, content: template } = data;
+  if (!template) {
+    throw new NonRetriableError(`${LABEL}: Content is required`);
+  }
+  if (!webhookUrl) {
+    throw new NonRetriableError(`${LABEL}: Webhook URL is required`);
+  }
+  if (!isAllowedWebhookUrl(webhookUrl, CredentialType.DISCORD)) {
+    throw new NonRetriableError(`${LABEL}: Webhook URL is invalid`);
+  }
+  if (!variableName) {
+    throw new NonRetriableError(`${LABEL}: Variable name is required`);
   }
 
-  try {
-    const content = resolveTemplate(data.content, context, "message content");
-    const username = data.username
-      ? resolveTemplate(data.username, context, "username")
-      : "M9M";
-
-    return await step.run(nodeStepId("discord-webhook", nodeId), async () => {
-      if (!data.webhookUrl) {
-        throw new NonRetriableError("Discord Node: Webhook URL is required");
-      }
-
-      if (!isAllowedWebhookUrl(data.webhookUrl, CredentialType.DISCORD)) {
-        throw new NonRetriableError("Discord Node: Webhook URL is invalid");
-      }
-
-      if (!data.variableName) {
-        throw new NonRetriableError("Discord Node: Variable name is required");
-      }
-
-      await ky.post(data.webhookUrl, {
-        json: {
-          content: content.slice(0, 2000),
-          username,
-        },
-        signal,
-      });
-
-      return {
-        ...context,
-        [data.variableName]: {
-          discordMessageContent: content.slice(0, 2000),
-          discordMessageSent: true,
-        },
-      };
-    });
-  } catch (error) {
-    if (error instanceof NonRetriableError) {
-      throw error;
-    }
-    throw new NonRetriableError("Discord Node: execution failed", {
-      cause: error,
-    });
+  const content = truncateText(
+    resolveTemplate(template, context, "message content"),
+    WEBHOOK_MESSAGE_CONFIG.DISCORD.contentMax,
+  );
+  if (!content.trim()) {
+    throw new NonRetriableError(
+      `${LABEL}: The message is empty.${describeMissingVariables(template, context)}`,
+    );
   }
+  const username =
+    truncateText(
+      resolveTemplate(data.username ?? "", context, "username").trim(),
+      MAX_USERNAME_LENGTH,
+    ) || "M9M";
+
+  return await step.run(nodeStepId("discord-webhook", nodeId), async () => {
+    await postWebhookMessage(
+      webhookUrl,
+      { content, username, allowed_mentions: getAllowedMentions(template) },
+      { label: LABEL, signal },
+    );
+
+    return {
+      ...context,
+      [variableName]: {
+        discordMessageContent: content,
+        discordMessageSent: true,
+      },
+    };
+  });
 };

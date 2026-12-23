@@ -1,171 +1,167 @@
 import { NonRetriableError } from "inngest";
-import { hydrateNodeData } from "@/features/credentials/lib/hydrate-ai-node-data";
-import { getExecutor } from "@/features/executions/lib/executor-registry";
-import { redactExecutionOutput } from "@/features/executions/lib/redact-execution-output";
-import { ExecutionStatus, NodeType } from "@/generated/prisma/enums";
+import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
+import {
+  claimExecution,
+  finishExecution,
+} from "@/features/executions/lib/execution-store";
+import { runNode } from "@/features/executions/lib/run-node";
+import {
+  publishNodeStatus,
+  publishRunFinished,
+  publishRunStarted,
+} from "@/features/executions/lib/status-bus";
+import { findTemplateWarnings } from "@/features/executions/lib/template-warnings";
+import { WorkflowValidationError } from "@/features/executions/lib/workflow-error";
+import { buildExecutionPlan } from "@/features/executions/lib/workflow-plan";
+import type { WorkflowContext } from "@/features/executions/types";
+import { ExecutionStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
-import { workflowNodeStatusChannel } from "./channels/workflow-node-status";
 import { inngest } from "./client";
-import { topologicalSort } from "./utils";
+
+type ExecuteWorkflowData = {
+  workflowId?: string;
+  executionId?: string;
+  initialData?: WorkflowContext;
+  startNodeId?: string;
+};
+
+const findExecution = (eventId: string, executionId?: string) =>
+  prisma.execution.findUnique({
+    where: executionId ? { id: executionId } : { inngestEventId: eventId },
+    select: { id: true, status: true, workflowId: true },
+  });
+
+const loadWorkflow = async (workflowId: string) => {
+  const workflow = await prisma.workflow.findUnique({
+    where: { id: workflowId },
+    include: { nodes: true, connection: true },
+  });
+  if (!workflow) {
+    throw new NonRetriableError("Workflow not found.");
+  }
+  return workflow;
+};
 
 export const executeWorkflow = inngest.createFunction(
   {
     id: "execute-workflow",
     retries: 3,
     onFailure: async ({ event }) => {
-      return prisma.execution.updateMany({
-        where: { inngestEventId: event.data.event.id },
-        data: {
-          status: ExecutionStatus.FAILED,
-          completedAt: new Date(),
-          error: event.data.error.message,
-          errorStack: event.data.error.stack,
-        },
+      const data = event.data.event.data as ExecuteWorkflowData;
+      const execution = await findExecution(
+        event.data.event.id ?? "",
+        data.executionId,
+      );
+      if (execution?.status !== ExecutionStatus.RUNNING) {
+        return;
+      }
+
+      const error = Object.assign(new Error(event.data.error.message), {
+        stack: event.data.error.stack,
       });
+      const message = await finishExecution(execution.id, {
+        context: data.initialData ?? {},
+        error,
+      });
+      publishRunFinished(execution.workflowId, execution.id, "FAILED", message);
     },
   },
   { event: "workflows/execute.workflow" },
-  async ({ event, step, publish }) => {
+  async ({ event, step }) => {
     const inngestEventId = event.id;
-    const workflowId = event.data.workflowId;
+    const { workflowId, initialData, startNodeId, ...data } =
+      event.data as ExecuteWorkflowData;
 
     if (!inngestEventId || !workflowId)
       throw new NonRetriableError("Event ID or Workflow ID is missing");
 
-    await step.run("create-execution", async () => {
-      await prisma.execution.upsert({
-        where: { inngestEventId },
-        update: {},
-        create: {
-          workflowId,
-          inngestEventId,
-        },
-      });
-    });
-
-    const { sortedNodes, userId } = await step.run(
-      "prepare-workflow",
+    const { executionId, status } = await step.run(
+      "create-execution",
       async () => {
-        const workflow = await prisma.workflow.findUniqueOrThrow({
-          where: { id: workflowId },
-          include: {
-            nodes: true,
-            connection: true,
-          },
-        });
+        const existing = await findExecution(inngestEventId, data.executionId);
+        if (existing) {
+          return { executionId: existing.id, status: existing.status };
+        }
 
-        const executable = workflow.nodes.filter(
-          (node) => node.type !== NodeType.INITIAL,
-        );
-        const sorted = topologicalSort(executable, workflow.connection);
-        return { sortedNodes: sorted, userId: workflow.userId };
+        const claim = await claimExecution(workflowId, inngestEventId);
+        publishRunStarted(workflowId, claim.executionId);
+        return {
+          executionId: claim.executionId,
+          status: ExecutionStatus.RUNNING,
+        };
       },
     );
-
-    if (sortedNodes.length === 0) {
-      throw new NonRetriableError(
-        "This workflow has no executable nodes. Add a trigger and at least one action, then try again.",
-      );
+    if (status !== ExecutionStatus.RUNNING) {
+      return { workflowId, executionId };
     }
 
-    let context = event.data.initialData || {};
-
-    for (const node of sortedNodes) {
-      const executor = getExecutor(node.type as NodeType);
-      const nodeData = await hydrateNodeData({
-        nodeType: node.type,
-        data: node.data as Record<string, unknown>,
-        userId,
-      });
-      await publish(
-        workflowNodeStatusChannel(workflowId).status({
-          nodeId: node.id,
-          status: "loading",
-          executionId: inngestEventId,
-        }),
-      );
-
-      const controller = new AbortController();
-      const executePromise = executor({
-        data: nodeData,
-        nodeId: node.id,
-        workflowId,
-        userId,
-        context,
-        step,
-        signal: controller.signal,
-        executionId: inngestEventId,
-      });
-
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          controller.abort();
-          reject(
-            new NonRetriableError(
-              "Timeout: Execution took longer than 60 seconds",
-            ),
-          );
-        }, 60000);
-      });
-
+    const nodeIds = await step.run("prepare-workflow", async () => {
+      const { nodes, connection } = await loadWorkflow(workflowId);
       try {
-        context = await Promise.race([executePromise, timeoutPromise]);
-        await publish(
-          workflowNodeStatusChannel(workflowId).status({
-            nodeId: node.id,
-            status: "success",
-            executionId: inngestEventId,
-          }),
+        return buildExecutionPlan(nodes, connection, startNodeId).map(
+          (node) => node.id,
         );
       } catch (error) {
-        await publish(
-          workflowNodeStatusChannel(workflowId).status({
-            nodeId: node.id,
-            status: "error",
-            executionId: inngestEventId,
-          }),
-        );
-        try {
-          await step.run(`persist-partial-output:${node.id}`, async () => {
-            await prisma.execution.update({
-              where: {
-                inngestEventId,
-                workflowId,
-              },
-              data: {
-                output: redactExecutionOutput(context) as typeof context,
-              },
-            });
-          });
-        } catch {
-          // Keep the original node error if the checkpoint write fails.
-        }
-        throw error;
-      } finally {
-        if (timeoutId) {
-          clearTimeout(timeoutId);
-        }
+        throw error instanceof WorkflowValidationError
+          ? new NonRetriableError(error.message)
+          : error;
       }
+    });
+
+    const { nodes, userId } = await loadWorkflow(workflowId);
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const warnings: string[] = [];
+    let context: WorkflowContext = { ...initialData };
+
+    const fail = async (nodeId: string, error: unknown) => {
+      await step.run(`fail-execution:${nodeId}`, async () => {
+        publishNodeStatus(workflowId, {
+          executionId,
+          nodeId,
+          status: "error",
+          error: toUserErrorMessage(error),
+        });
+        const message = await finishExecution(executionId, {
+          context,
+          warnings,
+          error,
+        });
+        publishRunFinished(workflowId, executionId, "FAILED", message);
+      });
+    };
+
+    for (const nodeId of nodeIds) {
+      publishNodeStatus(workflowId, { executionId, nodeId, status: "loading" });
+
+      try {
+        const node = nodeById.get(nodeId);
+        if (!node) {
+          throw new NonRetriableError(
+            "A step was deleted while the workflow was running.",
+          );
+        }
+        warnings.push(...findTemplateWarnings(node, context));
+        context = await runNode({
+          node,
+          workflowId,
+          userId,
+          context,
+          executionId,
+          step,
+        });
+      } catch (error) {
+        await fail(nodeId, error);
+        return { workflowId, executionId };
+      }
+
+      publishNodeStatus(workflowId, { executionId, nodeId, status: "success" });
     }
 
     await step.run("update-execution", async () => {
-      await prisma.execution.update({
-        where: {
-          inngestEventId,
-          workflowId,
-        },
-        data: {
-          status: ExecutionStatus.SUCCESS,
-          completedAt: new Date(),
-          output: redactExecutionOutput(context) as typeof context,
-        },
-      });
+      await finishExecution(executionId, { context, warnings });
+      publishRunFinished(workflowId, executionId, "SUCCESS");
     });
 
-    return {
-      workflowId,
-      result: context,
-    };
+    return { workflowId, executionId };
   },
 );
