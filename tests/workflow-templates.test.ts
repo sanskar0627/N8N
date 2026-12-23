@@ -15,7 +15,9 @@ import { isAiNodeType } from "../src/features/executions/components/ai-node/conf
 import { aiNodeFormSchema } from "../src/features/executions/components/ai-node/schema";
 import { conditionFormSchema } from "../src/features/executions/components/condition/schema";
 import { emailFormSchema } from "../src/features/executions/components/email/schema";
+import { githubIssueFormSchema } from "../src/features/executions/components/github-issue/schema";
 import { httpRequestFormSchema } from "../src/features/executions/components/http-request/schema";
+import { notionFormSchema } from "../src/features/executions/components/notion/schema";
 import { telegramFormSchema } from "../src/features/executions/components/telegram/schema";
 import { isWebhookMessageNodeType } from "../src/features/executions/components/webhook-message/config";
 import { webhookMessageFormSchema } from "../src/features/executions/components/webhook-message/schema";
@@ -41,6 +43,8 @@ const PERSONAL_SETUP = [
   "Add a credential",
   "Add who to send it to",
   "Choose a chat",
+  "Choose a repository",
+  "Choose a database",
 ];
 
 const withCredentials = <
@@ -57,6 +61,15 @@ const withCredentials = <
             credentialId: "credential",
             ...(node.data.to === "" ? { to: "me@test.dev" } : {}),
             ...(node.data.chatId === "" ? { chatId: "42" } : {}),
+            ...(node.data.repo === "" ? { repo: "octo/shop" } : {}),
+            ...(node.data.dataSourceId === ""
+              ? {
+                  dataSourceId: "d",
+                  fields: [
+                    { id: "t", name: "Name", type: "title", value: "x" },
+                  ],
+                }
+              : {}),
           },
         }
       : node,
@@ -67,6 +80,8 @@ const OTHER_SCHEMAS: Partial<Record<NodeType, ZodType>> = {
   [NodeType.CONDITION]: conditionFormSchema,
   [NodeType.TELEGRAM]: telegramFormSchema,
   [NodeType.EMAIL]: emailFormSchema,
+  [NodeType.GITHUB_ISSUE]: githubIssueFormSchema,
+  [NodeType.NOTION]: notionFormSchema,
 };
 
 const build = (template: (typeof WORKFLOW_TEMPLATES)[number]) => {

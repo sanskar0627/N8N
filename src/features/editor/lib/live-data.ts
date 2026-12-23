@@ -1,6 +1,14 @@
 import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 
-const LIVE_DATA_KEYS = [STORED_SECRET_FLAG, "sample", "connectedAt"];
+const LIVE_DATA_KEYS = [
+  STORED_SECRET_FLAG,
+  "sample",
+  "connectedAt",
+  "botId",
+  "botUsername",
+  "feedCheck",
+  "feedTitle",
+];
 
 export const getLiveData = (data: Record<string, unknown> | undefined) =>
   Object.fromEntries(

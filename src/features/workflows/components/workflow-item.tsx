@@ -1,7 +1,13 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { CopyIcon, HistoryIcon, PencilIcon, WorkflowIcon } from "lucide-react";
+import {
+  CopyIcon,
+  DownloadIcon,
+  HistoryIcon,
+  PencilIcon,
+  WorkflowIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,15 +15,18 @@ import { toast } from "sonner";
 import { EntityItem } from "@/components/entity-components";
 import { RelativeTime } from "@/components/relative-time";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { FREE_RUN_HISTORY_DAYS } from "@/config/constants";
 import { NodeIcon } from "@/features/editor/components/node-icon";
 import {
   getNodeDefinition,
   isTriggerType,
 } from "@/features/editor/lib/node-definitions";
 import { ExecutionStatusIcon } from "@/features/executions/components/execution-status";
+import { usePausedSchedules } from "@/features/triggers/hooks/use-paused-schedules";
 import type { ExecutionStatus } from "@/generated/prisma/enums";
 import { useUpgradeModal } from "@/hooks/use-upgrade-modal";
 import { useTRPC } from "@/trpc/client";
+import { useDownloadWorkflow } from "../hooks/use-workflow-files";
 import {
   useDuplicateWorkflow,
   useRemoveWorkflow,
@@ -35,12 +44,21 @@ const LAST_RUN_TEXT: Record<ExecutionStatus, string> = {
 export type WorkflowListItem = {
   id: string;
   name: string;
+  createdAt: Date;
   updatedAt: Date;
   stepTypes: string[];
   lastRun: { id: string; status: ExecutionStatus; startedAt: Date } | null;
 };
 
-const LastRun = ({ run }: { run: WorkflowListItem["lastRun"] }) =>
+const HISTORY_MS = FREE_RUN_HISTORY_DAYS * 24 * 60 * 60_000;
+
+const LastRun = ({
+  run,
+  createdAt,
+}: {
+  run: WorkflowListItem["lastRun"];
+  createdAt: Date;
+}) =>
   run ? (
     <>
       <ExecutionStatusIcon
@@ -49,6 +67,8 @@ const LastRun = ({ run }: { run: WorkflowListItem["lastRun"] }) =>
       />
       {LAST_RUN_TEXT[run.status]} <RelativeTime value={run.startedAt} />
     </>
+  ) : Date.now() - createdAt.getTime() > HISTORY_MS ? (
+    "No recent runs"
   ) : (
     "Never run"
   );
@@ -85,11 +105,15 @@ const StepIcons = ({ types }: { types: string[] }) => {
 export const WorkflowItem = ({ data }: { data: WorkflowListItem }) => {
   const removeWorkflow = useRemoveWorkflow();
   const duplicateWorkflow = useDuplicateWorkflow();
+  const download = useDownloadWorkflow();
   const { handleError, modal } = useUpgradeModal();
   const queryClient = useQueryClient();
   const router = useRouter();
   const trpc = useTRPC();
   const [isRenaming, setIsRenaming] = useState(false);
+  const isSchedulePaused = usePausedSchedules().some(
+    ({ workflowId }) => workflowId === data.id,
+  );
   const triggers = data.stepTypes.flatMap((type) =>
     isTriggerType(type) ? (getNodeDefinition(type) ?? []) : [],
   );
@@ -121,7 +145,15 @@ export const WorkflowItem = ({ data }: { data: WorkflowListItem }) => {
         title={data.name}
         subtitle={
           <>
-            <LastRun run={data.lastRun} />
+            {isSchedulePaused && (
+              <>
+                <span className="font-medium text-amber-700">
+                  Schedule paused
+                </span>
+                {" · "}
+              </>
+            )}
+            <LastRun run={data.lastRun} createdAt={data.createdAt} />
             <span className="max-sm:hidden">
               {" · Changed "}
               <RelativeTime value={data.updatedAt} />
@@ -160,6 +192,13 @@ export const WorkflowItem = ({ data }: { data: WorkflowListItem }) => {
             >
               <CopyIcon className="size-4" />
               Duplicate
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => download.mutate(data.id)}
+              disabled={download.isPending}
+            >
+              <DownloadIcon className="size-4" />
+              Download
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link href={`/executions?workflowId=${data.id}`}>

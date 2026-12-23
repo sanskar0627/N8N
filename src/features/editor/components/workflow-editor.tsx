@@ -16,21 +16,22 @@ import {
   type EditorContextValue,
   type NodeHint,
   NodeHintsContext,
+  RenamingStepContext,
 } from "@/features/editor/context";
 import {
   type AddNodeOptions,
   useWorkflowCanvas,
 } from "@/features/editor/hooks/use-workflow-canvas";
 import { getCanvasFingerprint } from "@/features/editor/lib/canvas-snapshot";
-import {
-  getNodeLabel,
-  isTriggerType,
-} from "@/features/editor/lib/node-catalog";
+import { isTriggerType } from "@/features/editor/lib/node-catalog";
 import { getNodeHints } from "@/features/editor/lib/node-hints";
+import { getStepLabel } from "@/features/editor/lib/step-name";
 import {
   connectWhileVisible,
   RunStream,
 } from "@/features/executions/lib/run-stream";
+import { isConnectedByEvents } from "@/features/triggers/lib/connected-triggers";
+import { useDownloadWorkflow } from "@/features/workflows/hooks/use-workflow-files";
 import { useSuspenseWorkflow } from "@/features/workflows/hooks/use-workflows";
 import { NodeType } from "@/generated/prisma/enums";
 import { EditorCanvas } from "./editor";
@@ -92,6 +93,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
 
   const [picker, setPicker] = useState<AddNodeOptions | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [renamingId, startRename] = useState<string | null>(null);
   const flowRef = useRef<ReactFlowInstance<Node, Edge> | null>(null);
 
   useEffect(() => connectWhileVisible(stream, document), [stream]);
@@ -160,6 +162,18 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
     [actions, openSettings, reveal],
   );
 
+  const { mutate: download } = useDownloadWorkflow();
+  const downloadLatest = useCallback(async () => {
+    const saved = await actions.save();
+    if (saved.ok) {
+      download(workflowId);
+      return;
+    }
+    toast.error("Couldn't download the workflow", {
+      description: `It has to be saved first. ${saved.error}`,
+    });
+  }, [actions, download, workflowId]);
+
   const saveWithFeedback = useCallback(async () => {
     const result = await actions.save();
     if (result.ok) {
@@ -192,7 +206,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
           .nodes.find((candidate) => candidate.id === nodeId);
         if (!node) return;
         const isNewConnection =
-          node.type === NodeType.GITHUB_TRIGGER && !node.data.connectedAt;
+          isConnectedByEvents(node.type) && !node.data.connectedAt;
         if (!sample && !isNewConnection) return;
         patchSavedNode(nodeId, {
           ...(sample ? { sample } : {}),
@@ -211,6 +225,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
       openPicker,
       openSettings,
       openTest,
+      startRename,
       saveWithFeedback,
       runWithTestData,
       testRunRef,
@@ -265,6 +280,22 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
         if (selected.length === 1) actions.duplicateNode(selected[0].id);
         return;
       }
+      if (key === "f2") {
+        const steps = actions
+          .getCanvas()
+          .nodes.filter((node) => node.type !== NodeType.INITIAL);
+        const focusedId = target
+          ?.closest(".react-flow__node")
+          ?.getAttribute("data-id");
+        const focused = steps.filter((node) => node.id === focusedId);
+        const [step, ...others] =
+          focused.length > 0 ? focused : steps.filter((node) => node.selected);
+        if (step && others.length === 0) {
+          event.preventDefault();
+          startRename(step.id);
+        }
+        return;
+      }
       if (key === "delete" || key === "backspace") {
         event.preventDefault();
         actions.removeSelection();
@@ -298,41 +329,44 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
             isDirty={isDirty}
             isSaving={isSaving}
             onSave={saveWithFeedback}
+            onDownload={downloadLatest}
           />
           <div className="min-h-0 flex-1">
-            <NodeHintsContext value={hints}>
-              <EditorCanvas
-                nodes={nodes}
-                edges={edges}
-                canUndo={canvas.canUndo}
-                canRedo={canvas.canRedo}
-                onNodesChange={canvas.onNodesChange}
-                onEdgesChange={canvas.onEdgesChange}
-                onStepClick={(node) => {
-                  if (hasSettings(node.type)) openSettings(node.id);
-                }}
-                onDragStart={canvas.onDragStart}
-                onDragStop={canvas.onDragStop}
-                flowRef={flowRef}
-              >
-                {!isEmpty && (
-                  <WorkflowGuide
-                    nodes={nodes}
-                    edges={edges}
-                    onOpenStep={openStep}
-                  />
-                )}
-                {!isEmpty && (
-                  <Panel position="bottom-center">
-                    <RunControls
-                      triggers={nodes.filter((node) =>
-                        isTriggerType(node.type),
-                      )}
+            <RenamingStepContext value={renamingId}>
+              <NodeHintsContext value={hints}>
+                <EditorCanvas
+                  nodes={nodes}
+                  edges={edges}
+                  canUndo={canvas.canUndo}
+                  canRedo={canvas.canRedo}
+                  onNodesChange={canvas.onNodesChange}
+                  onEdgesChange={canvas.onEdgesChange}
+                  onStepClick={(node) => {
+                    if (hasSettings(node.type)) openSettings(node.id);
+                  }}
+                  onDragStart={canvas.onDragStart}
+                  onDragStop={canvas.onDragStop}
+                  flowRef={flowRef}
+                >
+                  {!isEmpty && (
+                    <WorkflowGuide
+                      nodes={nodes}
+                      edges={edges}
+                      onOpenStep={openStep}
                     />
-                  </Panel>
-                )}
-              </EditorCanvas>
-            </NodeHintsContext>
+                  )}
+                  {!isEmpty && (
+                    <Panel position="bottom-center">
+                      <RunControls
+                        triggers={nodes.filter((node) =>
+                          isTriggerType(node.type),
+                        )}
+                      />
+                    </Panel>
+                  )}
+                </EditorCanvas>
+              </NodeHintsContext>
+            </RenamingStepContext>
           </div>
         </div>
 
@@ -343,7 +377,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
           }}
           existingTypes={types}
           branch={picker?.branch}
-          afterLabel={pickerSource && getNodeLabel(pickerSource.type)}
+          afterLabel={pickerSource && getStepLabel(pickerSource)}
           onSelect={(type) => {
             const options = picker ?? {};
             setPicker(null);

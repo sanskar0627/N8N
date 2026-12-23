@@ -12,10 +12,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useEditor } from "@/features/editor/context";
 import { useRunWorkflow } from "@/features/editor/hooks/use-run-workflow";
-import {
-  getNodeDefinition,
-  getNodeLabel,
-} from "@/features/editor/lib/node-catalog";
+import { getNodeDefinition } from "@/features/editor/lib/node-catalog";
+import { getStepLabel } from "@/features/editor/lib/step-name";
 import { NodeType } from "@/generated/prisma/enums";
 import { NodeIcon } from "./node-icon";
 
@@ -25,6 +23,12 @@ const TRIGGER_CAUSES: Partial<Record<string, string>> = {
   [NodeType.GITHUB_TRIGGER]: "when something happens on GitHub",
   [NodeType.GOOGLE_FORM_TRIGGER]: "when someone submits your Google Form",
   [NodeType.STRIPE_TRIGGER]: "when Stripe sends an event",
+  [NodeType.TELEGRAM_TRIGGER]: "when your bot gets a message",
+  [NodeType.RSS_TRIGGER]: "when the feed has something new",
+  [NodeType.GITLAB_TRIGGER]: "when something happens on GitLab",
+  [NodeType.SHOPIFY_TRIGGER]: "when something happens in your shop",
+  [NodeType.TYPEFORM_TRIGGER]: "when someone finishes your Typeform",
+  [NodeType.WORKFLOW_FAILED_TRIGGER]: "when another workflow fails",
 };
 
 const RunIcon = ({ isRunning }: { isRunning: boolean }) =>
@@ -99,7 +103,9 @@ export const RunControls = ({ triggers }: { triggers: readonly Node[] }) => {
     <Notice
       message={
         <span className="text-muted-foreground max-sm:sr-only">
-          Runs {causes.join(" or ")}
+          {causes.length > 2
+            ? `Runs on any of its ${triggers.length} triggers`
+            : `Runs ${causes.join(" or ")}`}
         </span>
       }
     >
@@ -128,7 +134,7 @@ export const RunControls = ({ triggers }: { triggers: readonly Node[] }) => {
                   icon={getNodeDefinition(node.type)?.icon ?? "cursor"}
                   size={16}
                 />
-                As {getNodeLabel(node.type)}
+                As {getStepLabel(node)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

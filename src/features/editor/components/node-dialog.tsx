@@ -21,15 +21,18 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { NodeIcon } from "./node-icon";
+import { StepNameField, useStepNameField } from "./step-name-field";
 
 const DOUBLE_CLICK_MS = 500;
 
 const focusFirstField = (event: Event) => {
   const dialog = event.currentTarget;
   if (!(dialog instanceof HTMLElement)) return;
-  if (dialog.querySelector("form, input, textarea")) return;
   event.preventDefault();
-  dialog.focus();
+  const field = dialog.querySelector<HTMLElement>(
+    "form :is(input, textarea, button):not([disabled], [tabindex='-1'])",
+  );
+  (field ?? dialog).focus();
 };
 
 interface NodeDialogProps {
@@ -51,6 +54,11 @@ export const NodeDialog = ({
 }: NodeDialogProps) => {
   const [isConfirming, setIsConfirming] = useState(false);
   const [openedAt] = useState(() => performance.now());
+  const stepName = useStepNameField();
+  const discard = () => {
+    stepName?.discard();
+    onClose();
+  };
   const requestClose = () => {
     if (isDirty) setIsConfirming(true);
     else onClose();
@@ -74,6 +82,7 @@ export const NodeDialog = ({
               {title}
             </DialogTitle>
             <DialogDescription>{description}</DialogDescription>
+            <StepNameField />
           </DialogHeader>
           {children(requestClose)}
         </DialogContent>
@@ -88,7 +97,7 @@ export const NodeDialog = ({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onClose}>
+            <AlertDialogAction variant="destructive" onClick={discard}>
               Discard
             </AlertDialogAction>
           </AlertDialogFooter>

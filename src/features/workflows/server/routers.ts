@@ -17,6 +17,7 @@ import {
   stripeWebhookSecretSchema,
 } from "@/features/triggers/components/stripe-trigger/schema";
 import { createScheduleLimit } from "@/features/triggers/server/schedule-limit";
+import { releaseTelegramTriggers } from "@/features/triggers/server/telegram-connection";
 import { getTestEvent } from "@/features/triggers/server/test-event";
 import { NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
@@ -45,6 +46,7 @@ import {
   saveWorkflowGraph,
   WORKFLOW_NOT_FOUND,
 } from "./save-graph";
+import { exportWorkflow, prepareImport } from "./workflow-file";
 
 export const workflowsRouter = createTRPCRouter({
   create: protectedProcedure.mutation(({ ctx }) =>
@@ -74,16 +76,35 @@ export const workflowsRouter = createTRPCRouter({
     .mutation(({ ctx, input }) =>
       createWorkflow(ctx.auth.user, prepareCopy(ctx.auth.user.id, input.id)),
     ),
-  remove: protectedProcedure
-    .input(z.object({ id: idSchema }))
+  importFile: protectedProcedure
+    .input(z.object({ text: z.string() }))
     .mutation(({ ctx, input }) =>
-      notFoundAs(
-        prisma.workflow.delete({
-          where: { id: input.id, userId: ctx.auth.user.id },
-        }),
-        WORKFLOW_NOT_FOUND,
+      createWorkflow(
+        ctx.auth.user,
+        prepareImport(ctx.auth.user.id, input.text),
       ),
     ),
+  exportFile: protectedProcedure
+    .input(z.object({ id: idSchema }))
+    .query(({ ctx, input }) => exportWorkflow(ctx.auth.user.id, input.id)),
+  remove: protectedProcedure
+    .input(z.object({ id: idSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const { nodes, ...workflow } = await notFoundAs(
+        prisma.workflow.delete({
+          where: { id: input.id, userId: ctx.auth.user.id },
+          include: {
+            nodes: {
+              where: { type: NodeType.TELEGRAM_TRIGGER },
+              select: { id: true, type: true, workflowId: true, data: true },
+            },
+          },
+        }),
+        WORKFLOW_NOT_FOUND,
+      );
+      void releaseTelegramTriggers(nodes, ctx.auth.user.id);
+      return workflow;
+    }),
   updateName: protectedProcedure
     .input(z.object({ id: idSchema, name: workflowNameSchema }))
     .mutation(({ ctx, input }) =>

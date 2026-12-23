@@ -1,0 +1,210 @@
+{
+  "format": "m9m-workflow",
+  "version": 1,
+  "name": "AI council",
+  "steps": [
+    {
+      "id": "manual-trigger",
+      "type": "MANUAL_TRIGGER",
+      "position": {
+        "x": 0,
+        "y": 160
+      },
+      "data": {
+        "stepName": "Start"
+      }
+    },
+    {
+      "id": "topStory",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 220,
+        "y": 160
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=1&attributesToRetrieve=title,url,points&attributesToHighlight=",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Top story today",
+        "variableName": "topStory"
+      }
+    },
+    {
+      "id": "optimist",
+      "type": "GEMINI",
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "data": {
+        "model": "gemini-3.6-flash",
+        "stepName": "The optimist",
+        "systemPrompt": "You are the optimist on a technology council. You look for the upside, but you never invent facts.",
+        "userPrompt": "Today's top story among developers:\n\n{{topStory.httpResponse.data.hits.0.title}}\n{{topStory.httpResponse.data.hits.0.url}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
+        "variableName": "optimist"
+      }
+    },
+    {
+      "id": "sceptic",
+      "type": "ANTHROPIC",
+      "position": {
+        "x": 440,
+        "y": 160
+      },
+      "data": {
+        "model": "claude-sonnet-5-6",
+        "stepName": "The sceptic",
+        "systemPrompt": "You are the sceptic on a technology council. You look for cost and risk, but you never invent facts.",
+        "userPrompt": "Today's top story among developers:\n\n{{topStory.httpResponse.data.hits.0.title}}\n{{topStory.httpResponse.data.hits.0.url}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
+        "variableName": "sceptic"
+      }
+    },
+    {
+      "id": "engineer",
+      "type": "OPENAI",
+      "position": {
+        "x": 440,
+        "y": 320
+      },
+      "data": {
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "stepName": "The engineer",
+        "systemPrompt": "You are the hands-on engineer on a technology council. You care about effort and maintenance, and you never invent facts.",
+        "userPrompt": "Today's top story among developers:\n\n{{topStory.httpResponse.data.hits.0.title}}\n{{topStory.httpResponse.data.hits.0.url}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
+        "variableName": "engineer"
+      }
+    },
+    {
+      "id": "judge",
+      "type": "GEMINI",
+      "position": {
+        "x": 660,
+        "y": 160
+      },
+      "data": {
+        "model": "gemini-3.6-flash",
+        "stepName": "The judge",
+        "systemPrompt": "You are a fair judge. Weigh the arguments, not the style.",
+        "userPrompt": "Three advisers answered the same question about this story: {{topStory.httpResponse.data.hits.0.title}}\n\nOptimist:\n{{optimist.geminiResponse}}\n\nSceptic:\n{{sceptic.anthropicResponse}}\n\nEngineer:\n{{engineer.openAIResponse}}\n\nStart your reply with one word: AGREE if all three gave the same YES or NO, otherwise SPLIT. Then, on a new line, name the adviser with the best argument and give the final decision in at most two sentences. Plain text only.",
+        "variableName": "judge"
+      }
+    },
+    {
+      "id": "isAgreed",
+      "type": "CONDITION",
+      "position": {
+        "x": 880,
+        "y": 160
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "AGREE",
+            "operator": "starts_with",
+            "value": "{{judge.geminiResponse}}"
+          }
+        ],
+        "stepName": "Do they agree?",
+        "variableName": "isAgreed"
+      }
+    },
+    {
+      "id": "verdictPost",
+      "type": "DISCORD",
+      "position": {
+        "x": 1100,
+        "y": 80
+      },
+      "data": {
+        "content": "**The council agrees**\n{{topStory.httpResponse.data.hits.0.title}}\n\n{{judge.geminiResponse}}",
+        "stepName": "Post the verdict",
+        "variableName": "verdictPost"
+      }
+    },
+    {
+      "id": "tieBreaker",
+      "type": "GEMINI",
+      "position": {
+        "x": 1100,
+        "y": 240
+      },
+      "data": {
+        "model": "gemini-3.6-flash",
+        "stepName": "Suggest an experiment",
+        "systemPrompt": "You turn disagreements into small, cheap tests.",
+        "userPrompt": "The council is split on this story: {{topStory.httpResponse.data.hits.0.title}}\n\nThe judge said:\n{{judge.geminiResponse}}\n\nSuggest one cheap experiment that would settle the question within a week. At most 60 words, plain text.",
+        "variableName": "tieBreaker"
+      }
+    },
+    {
+      "id": "debatePost",
+      "type": "DISCORD",
+      "position": {
+        "x": 1320,
+        "y": 240
+      },
+      "data": {
+        "content": "**The council is split**\n{{topStory.httpResponse.data.hits.0.title}}\n\n{{judge.geminiResponse}}\n\n**How to settle it**\n{{tieBreaker.geminiResponse}}",
+        "stepName": "Post the debate",
+        "variableName": "debatePost"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "manual-trigger",
+      "to": "topStory"
+    },
+    {
+      "from": "topStory",
+      "to": "optimist"
+    },
+    {
+      "from": "topStory",
+      "to": "sceptic"
+    },
+    {
+      "from": "topStory",
+      "to": "engineer"
+    },
+    {
+      "from": "optimist",
+      "to": "judge"
+    },
+    {
+      "from": "sceptic",
+      "to": "judge"
+    },
+    {
+      "from": "engineer",
+      "to": "judge"
+    },
+    {
+      "from": "judge",
+      "to": "isAgreed"
+    },
+    {
+      "from": "isAgreed",
+      "to": "verdictPost",
+      "branch": "yes"
+    },
+    {
+      "from": "isAgreed",
+      "to": "tieBreaker",
+      "branch": "no"
+    },
+    {
+      "from": "tieBreaker",
+      "to": "debatePost"
+    }
+  ]
+}

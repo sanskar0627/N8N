@@ -1,0 +1,325 @@
+{
+  "format": "m9m-workflow",
+  "version": 1,
+  "name": "Mission control",
+  "steps": [
+    {
+      "id": "manual-trigger",
+      "type": "MANUAL_TRIGGER",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "data": {
+        "stepName": "Start"
+      }
+    },
+    {
+      "id": "station",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 220,
+        "y": 80
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.wheretheiss.at/v1/satellites/25544",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Where is the ISS?",
+        "variableName": "station"
+      }
+    },
+    {
+      "id": "quakes",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 220,
+        "y": 360
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&orderby=magnitude&minmagnitude=5&limit=5",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Quakes this month",
+        "variableName": "quakes"
+      }
+    },
+    {
+      "id": "spaceNews",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 220,
+        "y": 540
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://hn.algolia.com/api/v1/search_by_date?query=NASA&tags=story&numericFilters=points%3E20&hitsPerPage=3&attributesToRetrieve=title,url,points&attributesToHighlight=",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Space news",
+        "variableName": "spaceNews"
+      }
+    },
+    {
+      "id": "place",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 440,
+        "y": 80
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.wheretheiss.at/v1/coordinates/{{station.httpResponse.data.latitude}},{{station.httpResponse.data.longitude}}",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "What is below it?",
+        "variableName": "place"
+      }
+    },
+    {
+      "id": "isMajorQuake",
+      "type": "CONDITION",
+      "position": {
+        "x": 440,
+        "y": 360
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "6.5",
+            "operator": "greater_than",
+            "value": "{{quakes.httpResponse.data.features.0.properties.mag}}"
+          }
+        ],
+        "stepName": "Is it a big quake?",
+        "variableName": "isMajorQuake"
+      }
+    },
+    {
+      "id": "isOverLand",
+      "type": "CONDITION",
+      "position": {
+        "x": 660,
+        "y": 80
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "",
+            "operator": "is_not_empty",
+            "value": "{{place.httpResponse.data.country_code}}"
+          },
+          {
+            "compare": "??",
+            "operator": "is_not",
+            "value": "{{place.httpResponse.data.country_code}}"
+          }
+        ],
+        "stepName": "Is it over land?",
+        "variableName": "isOverLand"
+      }
+    },
+    {
+      "id": "quakeWeather",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 660,
+        "y": 240
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.open-meteo.com/v1/forecast?latitude={{quakes.httpResponse.data.features.0.geometry.coordinates.[1]}}&longitude={{quakes.httpResponse.data.features.0.geometry.coordinates.[0]}}&current=temperature_2m,precipitation",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Weather at the quake",
+        "variableName": "quakeWeather"
+      }
+    },
+    {
+      "id": "landWeather",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.open-meteo.com/v1/forecast?latitude={{station.httpResponse.data.latitude}}&longitude={{station.httpResponse.data.longitude}}&current=temperature_2m,wind_speed_10m",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Weather below",
+        "variableName": "landWeather"
+      }
+    },
+    {
+      "id": "seaState",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 880,
+        "y": 160
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://marine-api.open-meteo.com/v1/marine?latitude={{station.httpResponse.data.latitude}}&longitude={{station.httpResponse.data.longitude}}&current=wave_height",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Waves below",
+        "variableName": "seaState"
+      }
+    },
+    {
+      "id": "report",
+      "type": "SET_DATA",
+      "position": {
+        "x": 1100,
+        "y": 320
+      },
+      "data": {
+        "content": "",
+        "fields": [
+          {
+            "name": "Space station",
+            "value": "{{#if station.ok}}{{station.httpResponse.data.altitude}} km up, moving at {{station.httpResponse.data.velocity}} km/h{{else}}No answer right now{{/if}}"
+          },
+          {
+            "name": "Position",
+            "value": "{{#if station.ok}}{{station.httpResponse.data.latitude}}, {{station.httpResponse.data.longitude}}{{else}}Unknown{{/if}}"
+          },
+          {
+            "name": "Flying over",
+            "value": "{{#if isOverLand.result}}Land, country {{place.httpResponse.data.country_code}}{{else}}{{#if place.ok}}The ocean{{else}}Unknown{{/if}}{{/if}}"
+          },
+          {
+            "name": "Conditions below",
+            "value": "{{#if isOverLand.result}}{{landWeather.httpResponse.data.current.temperature_2m}} °C on the ground{{else}}Waves of {{seaState.httpResponse.data.current.wave_height}} m{{/if}}"
+          },
+          {
+            "name": "Strongest quake this month",
+            "value": "{{#if quakes.ok}}Magnitude {{quakes.httpResponse.data.features.0.properties.mag}}, {{quakes.httpResponse.data.features.0.properties.place}}{{else}}No answer right now{{/if}}"
+          },
+          {
+            "name": "Weather at the quake",
+            "value": "{{#if isMajorQuake.result}}{{quakeWeather.httpResponse.data.current.temperature_2m}} °C{{else}}Not checked, because it was not a big one{{/if}}"
+          },
+          {
+            "name": "Space news",
+            "value": "{{#each spaceNews.httpResponse.data.hits}}• {{title}}\n{{/each}}"
+          }
+        ],
+        "mode": "fields",
+        "stepName": "Mission report",
+        "variableName": "report"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "manual-trigger",
+      "to": "station"
+    },
+    {
+      "from": "manual-trigger",
+      "to": "quakes"
+    },
+    {
+      "from": "manual-trigger",
+      "to": "spaceNews"
+    },
+    {
+      "from": "station",
+      "to": "place"
+    },
+    {
+      "from": "quakes",
+      "to": "isMajorQuake"
+    },
+    {
+      "from": "spaceNews",
+      "to": "report"
+    },
+    {
+      "from": "place",
+      "to": "isOverLand"
+    },
+    {
+      "from": "isMajorQuake",
+      "to": "quakeWeather",
+      "branch": "yes"
+    },
+    {
+      "from": "isMajorQuake",
+      "to": "report",
+      "branch": "no"
+    },
+    {
+      "from": "isOverLand",
+      "to": "landWeather",
+      "branch": "yes"
+    },
+    {
+      "from": "isOverLand",
+      "to": "seaState",
+      "branch": "no"
+    },
+    {
+      "from": "quakeWeather",
+      "to": "report"
+    },
+    {
+      "from": "landWeather",
+      "to": "report"
+    },
+    {
+      "from": "seaState",
+      "to": "report"
+    }
+  ]
+}

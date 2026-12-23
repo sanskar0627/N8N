@@ -7,12 +7,8 @@ import {
   isBranch,
 } from "@/features/executions/lib/branches";
 import { NodeType } from "@/generated/prisma/enums";
-import {
-  getNodeLabel,
-  getSetupProblem,
-  isTriggerType,
-  lowerFirst,
-} from "./node-catalog";
+import { getSetupProblem, isTriggerType, lowerFirst } from "./node-catalog";
+import { getStepLabel } from "./step-name";
 
 export const SOURCE_HANDLE = "source-1";
 export const TARGET_HANDLE = "target-1";
@@ -134,7 +130,7 @@ export const getRunBlocker = (
   if (reachable.size === 0) {
     return {
       message: testTriggerId
-        ? `Add a step after ${getNodeLabel(trigger.type)} first`
+        ? `Add a step after ${getStepLabel(trigger)} first`
         : "Connect the manual trigger to a step first",
       nodeId: trigger.id,
     };
@@ -145,7 +141,7 @@ export const getRunBlocker = (
     const problem = getSetupProblem(node.type, node.data);
     if (problem) {
       return {
-        message: `${getNodeLabel(node.type)} isn't ready: ${lowerFirst(problem)}`,
+        message: `${getStepLabel(node)} isn't ready: ${lowerFirst(problem)}`,
         nodeId: node.id,
       };
     }

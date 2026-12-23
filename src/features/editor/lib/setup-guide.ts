@@ -2,7 +2,8 @@ import type { Edge, Node } from "@xyflow/react";
 import { readSchedule } from "@/features/triggers/components/schedule-trigger/schema";
 import { hasStoredSecret } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
-import { getNodeLabel, getSetupProblem, isTriggerType } from "./node-catalog";
+import { getSetupProblem, isTriggerType } from "./node-catalog";
+import { getStepLabel } from "./step-name";
 
 export type SetupTask = {
   nodeId: string;
@@ -15,6 +16,9 @@ type TriggerSetup = {
   action: string;
   isDone: (data: Record<string, unknown>) => boolean;
 };
+
+const isConnected = (data: Record<string, unknown>) =>
+  typeof data.connectedAt === "string";
 
 const TRIGGER_SETUP: Partial<Record<string, TriggerSetup>> = {
   [NodeType.GOOGLE_FORM_TRIGGER]: {
@@ -35,7 +39,28 @@ const TRIGGER_SETUP: Partial<Record<string, TriggerSetup>> = {
   },
   [NodeType.GITHUB_TRIGGER]: {
     action: "Connect your GitHub repo",
-    isDone: (data) => typeof data.connectedAt === "string",
+    isDone: isConnected,
+  },
+  [NodeType.GITLAB_TRIGGER]: {
+    action: "Connect your GitLab project",
+    isDone: isConnected,
+  },
+  [NodeType.SHOPIFY_TRIGGER]: {
+    action: "Connect your shop",
+    isDone: isConnected,
+  },
+  [NodeType.TYPEFORM_TRIGGER]: {
+    action: "Connect your Typeform",
+    isDone: isConnected,
+  },
+  [NodeType.TELEGRAM_TRIGGER]: {
+    action: "Connect your bot",
+    isDone: isConnected,
+  },
+  [NodeType.RSS_TRIGGER]: {
+    action: "Choose a feed",
+    isDone: (data) =>
+      typeof data.feedUrl === "string" && readSchedule(data.schedule) !== null,
   },
 };
 
@@ -57,7 +82,14 @@ export const getSetupTasks = (
         ? getTriggerSetup(type, data)
         : getSetupProblem(type, data);
       return action
-        ? [{ nodeId: id, type: type ?? "", label: getNodeLabel(type), action }]
+        ? [
+            {
+              nodeId: id,
+              type: type ?? "",
+              label: getStepLabel({ type, data }),
+              action,
+            },
+          ]
         : [];
     });
 

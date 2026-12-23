@@ -13,6 +13,9 @@ import {
   EntitySearch,
   NoResultsView,
 } from "@/components/entity-components";
+import { FREE_SCHEDULE_LIMIT } from "@/config/constants";
+import { PausedNotice } from "@/features/triggers/components/paused-notice";
+import { usePausedSchedules } from "@/features/triggers/hooks/use-paused-schedules";
 import { useEntitySearch } from "@/hooks/use-entity-search";
 import { usePageCorrection } from "@/hooks/use-page-correction";
 import { useWorkflowsParams } from "../hooks/use-workflows-params";
@@ -43,30 +46,50 @@ export const WorkflowsSearch = () => {
   );
 };
 
+const PausedSchedulesNotice = () => {
+  const { length: count } = usePausedSchedules();
+  if (count === 0) return null;
+
+  return (
+    <div className="mb-3">
+      <PausedNotice
+        title={`${count} ${count === 1 ? "schedule is" : "schedules are"} paused`}
+      >
+        The free plan runs {FREE_SCHEDULE_LIMIT} schedules at a time, starting
+        with the ones you turned on first. The rest start again by themselves
+        when you upgrade.
+      </PausedNotice>
+    </div>
+  );
+};
+
 export const WorkflowsList = () => {
   const { data, isStale } = useWorkflowList();
   const [params, setParams] = useWorkflowsParams();
   usePageCorrection(data, (page) => setParams({ page }));
 
   return (
-    <EntityList
-      items={data.items}
-      isStale={isStale}
-      getKey={(workflow) => workflow.id}
-      renderItem={(workflow) => <WorkflowItem data={workflow} />}
-      emptyView={
-        data.totalCount > 0 ? (
-          <WorkflowsLoading />
-        ) : params.search ? (
-          <NoResultsView
-            title={`No workflows match "${params.search}"`}
-            onClear={() => setParams({ search: "", page: 1 })}
-          />
-        ) : (
-          <WorkflowsEmpty />
-        )
-      }
-    />
+    <>
+      <PausedSchedulesNotice />
+      <EntityList
+        items={data.items}
+        isStale={isStale}
+        getKey={(workflow) => workflow.id}
+        renderItem={(workflow) => <WorkflowItem data={workflow} />}
+        emptyView={
+          data.totalCount > 0 ? (
+            <WorkflowsLoading />
+          ) : params.search ? (
+            <NoResultsView
+              title={`No workflows match "${params.search}"`}
+              onClear={() => setParams({ search: "", page: 1 })}
+            />
+          ) : (
+            <WorkflowsEmpty />
+          )
+        }
+      />
+    </>
   );
 };
 

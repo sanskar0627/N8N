@@ -3,7 +3,7 @@ import { getBranch } from "@/features/executions/lib/branches";
 import { NodeType } from "@/generated/prisma/enums";
 import { createEdge, edgeKey } from "./graph";
 import { withoutLiveData } from "./live-data";
-import { getNodeLabel } from "./node-definitions";
+import { getStepLabel } from "./step-name";
 
 export type CanvasSnapshot = { nodes: Node[]; edges: Edge[] };
 
@@ -53,9 +53,10 @@ export const normalizeCanvas = (
   }
 
   return {
-    nodes: steps.map((node) =>
-      node.ariaLabel ? node : { ...node, ariaLabel: getNodeLabel(node.type) },
-    ),
+    nodes: steps.map((node) => {
+      const ariaLabel = getStepLabel(node);
+      return node.ariaLabel === ariaLabel ? node : { ...node, ariaLabel };
+    }),
     edges: cleanEdges,
   };
 };

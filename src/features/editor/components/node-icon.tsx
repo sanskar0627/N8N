@@ -1,9 +1,12 @@
 import {
   CalendarClockIcon,
+  CircleAlertIcon,
   GithubIcon,
   GlobeIcon,
   MousePointerIcon,
   SplitIcon,
+  TextCursorInputIcon,
+  TimerIcon,
   WebhookIcon,
 } from "lucide-react";
 import Image from "next/image";
@@ -16,6 +19,9 @@ const GLYPHS = {
   webhook: WebhookIcon,
   github: GithubIcon,
   split: SplitIcon,
+  text: TextCursorInputIcon,
+  wait: TimerIcon,
+  failed: CircleAlertIcon,
 };
 
 export const NodeIcon = ({

@@ -1,0 +1,360 @@
+{
+  "format": "m9m-workflow",
+  "version": 1,
+  "name": "Open-source radar",
+  "steps": [
+    {
+      "id": "manual-trigger",
+      "type": "MANUAL_TRIGGER",
+      "position": {
+        "x": 0,
+        "y": 240
+      },
+      "data": {
+        "stepName": "Start"
+      }
+    },
+    {
+      "id": "repo",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 200,
+        "y": 240
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.github.com/repos/facebook/react",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Look up the project",
+        "variableName": "repo"
+      }
+    },
+    {
+      "id": "community",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 400,
+        "y": 80
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.github.com/repos/{{repo.httpResponse.data.full_name}}/community/profile",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Community health",
+        "variableName": "community"
+      }
+    },
+    {
+      "id": "release",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 400,
+        "y": 320
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.github.com/repos/{{repo.httpResponse.data.full_name}}/releases/latest",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Latest release",
+        "variableName": "release"
+      }
+    },
+    {
+      "id": "downloads",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 400,
+        "y": 480
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.npmjs.org/downloads/point/last-week/{{repo.httpResponse.data.name}}",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Weekly downloads",
+        "variableName": "downloads"
+      }
+    },
+    {
+      "id": "isHealthy",
+      "type": "CONDITION",
+      "position": {
+        "x": 600,
+        "y": 80
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "",
+            "operator": "is_false",
+            "value": "{{repo.httpResponse.data.archived}}"
+          },
+          {
+            "compare": "1000",
+            "operator": "greater_than",
+            "value": "{{repo.httpResponse.data.stargazers_count}}"
+          },
+          {
+            "compare": "70",
+            "operator": "greater_than",
+            "value": "{{community.httpResponse.data.health_percentage}}"
+          }
+        ],
+        "stepName": "Is it healthy?",
+        "variableName": "isHealthy"
+      }
+    },
+    {
+      "id": "openIssues",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 800,
+        "y": 0
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.github.com/search/issues?q=repo:{{repo.httpResponse.data.full_name}}+is:issue+is:open&sort=comments&order=desc&per_page=3",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Open issues",
+        "variableName": "openIssues"
+      }
+    },
+    {
+      "id": "alternatives",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 800,
+        "y": 160
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.github.com/search/repositories?q=topic:frontend+archived:false&sort=stars&order=desc&per_page=3",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Find alternatives",
+        "variableName": "alternatives"
+      }
+    },
+    {
+      "id": "hasBacklog",
+      "type": "CONDITION",
+      "position": {
+        "x": 1000,
+        "y": 0
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "500",
+            "operator": "greater_than",
+            "value": "{{openIssues.httpResponse.data.total_count}}"
+          }
+        ],
+        "stepName": "Is the queue long?",
+        "variableName": "hasBacklog"
+      }
+    },
+    {
+      "id": "oldBugs",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 1200,
+        "y": -80
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.github.com/search/issues?q=repo:{{repo.httpResponse.data.full_name}}+is:issue+is:open&sort=created&order=asc&per_page=3",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Oldest open issues",
+        "variableName": "oldBugs"
+      }
+    },
+    {
+      "id": "topPeople",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 1200,
+        "y": 80
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.github.com/repos/{{repo.httpResponse.data.full_name}}/contributors?per_page=3",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Top contributors",
+        "variableName": "topPeople"
+      }
+    },
+    {
+      "id": "scorecard",
+      "type": "SET_DATA",
+      "position": {
+        "x": 1400,
+        "y": 240
+      },
+      "data": {
+        "content": "",
+        "fields": [
+          {
+            "name": "Project",
+            "value": "{{repo.httpResponse.data.full_name}}"
+          },
+          {
+            "name": "Verdict",
+            "value": "{{#if isHealthy.result}}{{#if hasBacklog.result}}Adopt, but expect a long issue queue{{else}}Adopt{{/if}}{{else}}{{#if repo.ok}}Look at the alternatives first{{else}}GitHub did not answer, try again later{{/if}}{{/if}}"
+          },
+          {
+            "name": "Stars",
+            "value": "{{repo.httpResponse.data.stargazers_count}}"
+          },
+          {
+            "name": "Community score",
+            "value": "{{community.httpResponse.data.health_percentage}} of 100"
+          },
+          {
+            "name": "Latest release",
+            "value": "{{release.httpResponse.data.tag_name}}"
+          },
+          {
+            "name": "Downloads last week",
+            "value": "{{downloads.httpResponse.data.downloads}}"
+          },
+          {
+            "name": "Open issues",
+            "value": "{{#if isHealthy.result}}{{openIssues.httpResponse.data.total_count}}{{else}}Not checked{{/if}}"
+          },
+          {
+            "name": "Worth a look",
+            "value": "{{#if isHealthy.result}}{{#if hasBacklog.result}}Oldest open issues:\n{{#each oldBugs.httpResponse.data.items}}• {{title}}\n{{/each}}{{else}}Top contributors: {{#each topPeople.httpResponse.data}}{{#unless @first}}, {{/unless}}{{login}}{{/each}}{{/if}}{{else}}Alternatives: {{#each alternatives.httpResponse.data.items}}{{#unless @first}}, {{/unless}}{{full_name}}{{/each}}{{/if}}"
+          }
+        ],
+        "mode": "fields",
+        "stepName": "Scorecard",
+        "variableName": "scorecard"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "manual-trigger",
+      "to": "repo"
+    },
+    {
+      "from": "repo",
+      "to": "community"
+    },
+    {
+      "from": "repo",
+      "to": "release"
+    },
+    {
+      "from": "repo",
+      "to": "downloads"
+    },
+    {
+      "from": "community",
+      "to": "isHealthy"
+    },
+    {
+      "from": "release",
+      "to": "scorecard"
+    },
+    {
+      "from": "downloads",
+      "to": "scorecard"
+    },
+    {
+      "from": "isHealthy",
+      "to": "openIssues",
+      "branch": "yes"
+    },
+    {
+      "from": "isHealthy",
+      "to": "alternatives",
+      "branch": "no"
+    },
+    {
+      "from": "openIssues",
+      "to": "hasBacklog"
+    },
+    {
+      "from": "alternatives",
+      "to": "scorecard"
+    },
+    {
+      "from": "hasBacklog",
+      "to": "oldBugs",
+      "branch": "yes"
+    },
+    {
+      "from": "hasBacklog",
+      "to": "topPeople",
+      "branch": "no"
+    },
+    {
+      "from": "oldBugs",
+      "to": "scorecard"
+    },
+    {
+      "from": "topPeople",
+      "to": "scorecard"
+    }
+  ]
+}

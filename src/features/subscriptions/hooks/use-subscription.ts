@@ -8,7 +8,9 @@ export const useSubscription = () => {
     trpc.billing.customerState.queryOptions(undefined, {
       retry: false,
       staleTime: ({ state }) =>
-        state.data?.activeSubscriptions?.length ? 5 * 60_000 : 20_000,
+        state.data?.isOwner || state.data?.activeSubscriptions.length
+          ? 5 * 60_000
+          : 20_000,
     }),
   );
 };
@@ -19,7 +21,9 @@ export const useHasActiveSubscription = () => {
 
   return {
     hasActiveSubscription: Boolean(subscriptions?.length),
-    isFreePlan: subscriptions?.length === 0,
+    hasIncludedPro: customerState?.isOwner === true && !subscriptions?.length,
+    isPro: customerState?.isOwner === true || Boolean(subscriptions?.length),
+    isFreePlan: customerState?.isOwner === false && subscriptions?.length === 0,
     subscription: subscriptions?.[0],
     isLoading,
   };

@@ -14,13 +14,18 @@ test("defines the executor-compatible AI provider contracts", () => {
     NodeType.OPENAI,
     NodeType.ANTHROPIC,
     NodeType.GEMINI,
+    NodeType.OPENROUTER,
+    NodeType.GROQ,
+    NodeType.MISTRAL,
+    NodeType.DEEPSEEK,
+    NodeType.XAI,
   ]);
   assert.equal(
     AI_NODE_CONFIG.OPENAI.defaultModel,
     "nvidia/nemotron-3.5-lightning:free",
   );
   assert.equal(AI_NODE_CONFIG.OPENAI.outputField, "openAIResponse");
-  assert.equal(AI_NODE_CONFIG.ANTHROPIC.defaultModel, "claude-sonnet-4-5");
+  assert.equal(AI_NODE_CONFIG.ANTHROPIC.defaultModel, "claude-sonnet-5-6");
   assert.equal(AI_NODE_CONFIG.ANTHROPIC.outputField, "anthropicResponse");
   assert.equal(AI_NODE_CONFIG.GEMINI.defaultModel, "gemini-3.6-flash");
   assert.equal(AI_NODE_CONFIG.GEMINI.outputField, "geminiResponse");

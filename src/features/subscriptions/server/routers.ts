@@ -1,4 +1,6 @@
 import { TRPCError } from "@trpc/server";
+import { findPausedSchedules } from "@/features/triggers/server/paused-schedules";
+import { isOwnerAccount } from "@/lib/owner-accounts";
 import { POLAR_PRO_PRODUCT_ID, polarClient } from "@/lib/polar";
 import {
   customerStates,
@@ -64,10 +66,22 @@ export const billingRouter = createTRPCRouter({
       name: ctx.auth.user.name,
       emailVerified: ctx.auth.user.emailVerified,
     });
-    return state ?? null;
+    const isOwner = isOwnerAccount(ctx.auth.user);
+    if (!state && !isOwner) return null;
+    return { activeSubscriptions: state?.activeSubscriptions ?? [], isOwner };
   }),
 
+  pausedSchedules: protectedProcedure.query(({ ctx }) =>
+    findPausedSchedules(ctx.auth.user),
+  ),
+
   checkout: protectedProcedure.mutation(async ({ ctx }) => {
+    if (isOwnerAccount(ctx.auth.user)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This account already includes Pro. There is nothing to buy.",
+      });
+    }
     const customer = await requirePolarCustomer(ctx.auth.user);
 
     if (customer.id && hasActivePolarSubscription(customer)) {

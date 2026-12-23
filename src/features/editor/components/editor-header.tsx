@@ -1,6 +1,6 @@
 "use client";
 
-import { HistoryIcon, Loader2Icon, SaveIcon } from "lucide-react";
+import { DownloadIcon, HistoryIcon, Loader2Icon, SaveIcon } from "lucide-react";
 import Link from "next/link";
 import { type KeyboardEvent, memo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -108,10 +108,17 @@ interface EditorHeaderProps {
   isDirty: boolean;
   isSaving: boolean;
   onSave: () => void;
+  onDownload: () => void;
 }
 
 export const EditorHeader = memo(
-  ({ workflowId, isDirty, isSaving, onSave }: EditorHeaderProps) => (
+  ({
+    workflowId,
+    isDirty,
+    isSaving,
+    onSave,
+    onDownload,
+  }: EditorHeaderProps) => (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3 md:px-4">
       <SidebarTrigger />
       <Breadcrumb className="min-w-0 flex-1">
@@ -128,6 +135,17 @@ export const EditorHeader = memo(
         </BreadcrumbList>
       </Breadcrumb>
       <EditorHelp />
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        onClick={onDownload}
+        aria-label="Download this workflow"
+        title="Download as a file"
+        className="max-sm:hidden"
+      >
+        <DownloadIcon aria-hidden />
+      </Button>
       <SaveStatus isDirty={isDirty} isSaving={isSaving} />
       <Button size="sm" variant="ghost" asChild>
         <Link href={`/executions?workflowId=${workflowId}`}>

@@ -23,6 +23,7 @@ import {
   type NodeGroup,
   nodeDefinitions,
 } from "@/features/editor/lib/node-catalog";
+import { scoreStep } from "@/features/editor/lib/step-search";
 import { BRANCH_LABELS, type Branch } from "@/features/executions/lib/branches";
 import { NodeType } from "@/generated/prisma/enums";
 
@@ -41,14 +42,29 @@ const TRIGGERS_FIRST: NodeGroup[] = [
   "ai",
   "logic",
   "message",
+  "app",
 ];
 const ACTIONS_FIRST: NodeGroup[] = [
   "data",
   "ai",
   "logic",
   "message",
+  "app",
   "trigger",
 ];
+
+const getSections = (groups: readonly NodeGroup[]) =>
+  groups.flatMap((group) => {
+    const steps = nodeDefinitions.filter((step) => step.group === group);
+    const apps = steps.filter((step) => step.isApp);
+    return [
+      {
+        heading: NODE_GROUP_LABELS[group],
+        steps: steps.filter((step) => !step.isApp),
+      },
+      { heading: `${NODE_GROUP_LABELS[group]} from other apps`, steps: apps },
+    ].filter((section) => section.steps.length > 0);
+  });
 
 export const NodeSelector = ({
   open,
@@ -82,7 +98,10 @@ export const NodeSelector = ({
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
-        <Command className="min-h-0 flex-1 rounded-none **:data-[slot=command-input-wrapper]:h-11">
+        <Command
+          filter={scoreStep}
+          className="min-h-0 flex-1 rounded-none **:data-[slot=command-input-wrapper]:h-11"
+        >
           <CommandInput
             placeholder="Search steps"
             aria-label="Search steps"
@@ -90,43 +109,41 @@ export const NodeSelector = ({
           />
           <CommandList className="max-h-none flex-1 px-2 pb-4">
             <CommandEmpty>No steps match your search.</CommandEmpty>
-            {groups.map((group) => (
-              <CommandGroup key={group} heading={NODE_GROUP_LABELS[group]}>
-                {nodeDefinitions
-                  .filter((definition) => definition.group === group)
-                  .map((definition) => {
-                    const isUsedUp =
-                      definition.type === NodeType.MANUAL_TRIGGER &&
-                      existingTypes.includes(definition.type);
-                    return (
-                      <CommandItem
-                        key={definition.type}
-                        value={definition.label}
-                        keywords={[
-                          ...definition.keywords,
-                          NODE_GROUP_LABELS[group],
-                        ]}
-                        disabled={isUsedUp}
-                        onSelect={() => onSelect(definition.type)}
-                        className="cursor-pointer gap-3 px-3 py-2.5"
-                      >
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-card">
-                          <NodeIcon icon={definition.icon} />
+            {getSections(groups).map(({ heading, steps }) => (
+              <CommandGroup key={heading} heading={heading}>
+                {steps.map((definition) => {
+                  const isUsedUp =
+                    definition.type === NodeType.MANUAL_TRIGGER &&
+                    existingTypes.includes(definition.type);
+                  return (
+                    <CommandItem
+                      key={definition.type}
+                      value={definition.label}
+                      keywords={[
+                        ...definition.keywords,
+                        NODE_GROUP_LABELS[definition.group],
+                      ]}
+                      disabled={isUsedUp}
+                      onSelect={() => onSelect(definition.type)}
+                      className="cursor-pointer gap-3 px-3 py-2.5"
+                    >
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-card">
+                        <NodeIcon icon={definition.icon} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">
+                          {definition.label}
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium">
-                            {definition.label}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {isUsedUp
-                              ? "Already in this workflow"
-                              : definition.description}
-                          </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {isUsedUp
+                            ? "Already in this workflow"
+                            : definition.description}
                         </span>
-                        {isUsedUp && <CheckIcon aria-hidden />}
-                      </CommandItem>
-                    );
-                  })}
+                      </span>
+                      {isUsedUp && <CheckIcon aria-hidden />}
+                    </CommandItem>
+                  );
+                })}
               </CommandGroup>
             ))}
           </CommandList>

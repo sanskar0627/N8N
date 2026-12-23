@@ -107,7 +107,7 @@ export const AppSidebar = () => {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const { data: session } = authClient.useSession();
-  const { isFreePlan } = useHasActiveSubscription();
+  const { isFreePlan, hasIncludedPro } = useHasActiveSubscription();
   const billingPortal = useBillingPortal();
   const billingCheckout = useBillingCheckout();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -204,12 +204,24 @@ export const AppSidebar = () => {
               className="text-sidebar-primary hover:text-sidebar-primary active:text-sidebar-primary"
             />
           )}
-          <FooterButton
-            label="Billing"
-            icon={CreditCardIcon}
-            isPending={billingPortal.isPending}
-            onClick={() => billingPortal.mutate()}
-          />
+          {hasIncludedPro ? (
+            <SidebarMenuItem
+              title="Pro is included with this account"
+              className="flex h-9 items-center gap-2.5 px-2.5 text-[13px] text-sidebar-foreground/80 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0"
+            >
+              <StarIcon aria-hidden className="size-4" />
+              <span className="group-data-[collapsible=icon]:sr-only">
+                Pro, included
+              </span>
+            </SidebarMenuItem>
+          ) : (
+            <FooterButton
+              label="Billing"
+              icon={CreditCardIcon}
+              isPending={billingPortal.isPending}
+              onClick={() => billingPortal.mutate()}
+            />
+          )}
           <FooterButton
             label="Sign out"
             icon={LogOutIcon}

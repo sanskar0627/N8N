@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import test, { after } from "node:test";
 import { FREE_WORKFLOW_LIMIT } from "../src/config/constants";
+import { toWorkflowFileText } from "../src/features/workflows/lib/workflow-file";
 import { findWorkflowTemplate } from "../src/features/workflows/templates";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -13,6 +15,7 @@ const load = async () => ({
   prisma: (await import("../src/lib/db")).default,
   ...(await import("../src/features/workflows/server/create-workflow")),
   ...(await import("../src/features/workflows/server/list-workflows")),
+  ...(await import("../src/features/workflows/server/workflow-file")),
 });
 
 const createUser = async () => {
@@ -179,6 +182,61 @@ test("a copy keeps the steps but none of the secrets", options, async () => {
     /form-secret|inline-key|inline-url|deleted-credential/,
   );
   assert.match(JSON.stringify(saved.nodes), new RegExp(credential.id));
+});
+
+test(
+  "showcase files are saved whole and download unchanged",
+  options,
+  async () => {
+    const { prisma, createWorkflow, prepareImport, exportWorkflow } =
+      await load();
+    const stranger = await createUser();
+
+    for (const file of readdirSync("showcase")) {
+      if (!file.endsWith(".m9m.json")) continue;
+      const user = await createUser();
+      const gemini = await prisma.credential.create({
+        data: { name: "g", type: "GEMINI", value: "x", userId: user.id },
+      });
+      const text = readFileSync(`showcase/${file}`, "utf8");
+      const { id } = await createWorkflow(user, prepareImport(user.id, text));
+
+      const nodes = await prisma.node.findMany({ where: { workflowId: id } });
+      for (const { type, data } of nodes) {
+        const { credentialId, schedule } = data as {
+          credentialId?: string;
+          schedule?: { active: boolean };
+        };
+        assert.equal(credentialId, type === "GEMINI" ? gemini.id : undefined);
+        assert.notEqual(schedule?.active, true);
+      }
+      const downloaded = await exportWorkflow(user.id, id);
+      assert.equal(toWorkflowFileText(downloaded), text);
+      await assert.rejects(exportWorkflow(stranger.id, id), {
+        code: "NOT_FOUND",
+      });
+    }
+  },
+);
+
+test("the free plan limit holds for files", options, async () => {
+  const { prisma, createWorkflow, prepareImport } = await load();
+  const user = await createUser();
+  const text = readFileSync("showcase/ai-council.m9m.json", "utf8");
+  const results = await Promise.allSettled(
+    Array.from({ length: FREE_WORKFLOW_LIMIT + 2 }, () =>
+      createWorkflow(user, prepareImport(user.id, text)),
+    ),
+  );
+  const refused = results.filter(({ status }) => status === "rejected");
+  assert.equal(refused.length, 2);
+  for (const result of refused) {
+    assert.equal((result as PromiseRejectedResult).reason.code, "FORBIDDEN");
+  }
+  assert.equal(
+    await prisma.workflow.count({ where: { userId: user.id } }),
+    FREE_WORKFLOW_LIMIT,
+  );
 });
 
 test("the list shows steps in order and the latest run", options, async () => {

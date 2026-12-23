@@ -3,13 +3,17 @@
 import {
   ArrowRightIcon,
   CheckIcon,
+  FileUpIcon,
   KeyIcon,
   Loader2Icon,
   PlusIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type React from "react";
 import { Fragment, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +23,10 @@ import {
 } from "@/components/ui/dialog";
 import { NodeIcon } from "@/features/editor/components/node-icon";
 import { useUpgradeModal } from "@/hooks/use-upgrade-modal";
+import {
+  type ImportResult,
+  useImportWorkflows,
+} from "../hooks/use-workflow-files";
 import {
   useCreateFromTemplate,
   useCreateWorkflow,
@@ -31,12 +39,18 @@ import {
 } from "../templates";
 
 const SCRATCH = "scratch";
+const FROM_FILE = "file";
 const TEMPLATE_GROUPS = getTemplateGroups();
 
-const useStartWorkflow = () => {
+const countWorkflows = (count: number) =>
+  `${count} ${count === 1 ? "workflow" : "workflows"}`;
+
+const useStartWorkflow = (onImported?: () => void) => {
   const router = useRouter();
   const blank = useCreateWorkflow();
   const fromTemplate = useCreateFromTemplate();
+  const fromFiles = useImportWorkflows();
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const { handleError, modal } = useUpgradeModal();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const isBusy = useRef(false);
@@ -58,7 +72,110 @@ const useStartWorkflow = () => {
     else fromTemplate.mutate({ templateId }, callbacks);
   };
 
-  return { start, pendingId, modal };
+  const importFiles = async (files: File[]) => {
+    if (isBusy.current || files.length === 0) return;
+    isBusy.current = true;
+    setPendingId(FROM_FILE);
+    setImportResult(null);
+
+    const result = await fromFiles.mutateAsync(files);
+    const { added, problems, limitError } = result;
+    if (problems.length === 0 && added.length === 1) {
+      router.push(`/workflows/${added[0].id}`);
+      return;
+    }
+
+    isBusy.current = false;
+    setPendingId(null);
+    if (added.length > 0) {
+      toast.success(`Added ${countWorkflows(added.length)}`, {
+        description:
+          problems.length > 0
+            ? `Not added: ${problems.map(({ fileName }) => fileName).join(", ")}`
+            : undefined,
+      });
+    }
+    if (problems.length === 0) {
+      onImported?.();
+      return;
+    }
+    setImportResult(result);
+    handleError(limitError);
+  };
+
+  return { start, importFiles, importResult, pendingId, modal };
+};
+
+const ImportProblems = ({ added, problems }: ImportResult) => (
+  <section
+    role="alert"
+    className="flex gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm sm:p-4"
+  >
+    <TriangleAlertIcon
+      aria-hidden
+      className="mt-0.5 size-4 shrink-0 text-amber-600"
+    />
+    <div className="min-w-0 space-y-1.5">
+      <p className="font-medium">
+        {added.length > 0
+          ? `Added ${countWorkflows(added.length)}. ${problems.length} could not be added:`
+          : `${problems.length === 1 ? "This file" : "These files"} could not be added:`}
+      </p>
+      <ul className="space-y-1">
+        {problems.map(({ fileName, message }, index) => (
+          <li key={`${fileName}-${index.toString()}`} className="break-words">
+            <span className="font-medium">{fileName}</span>
+            <span className="block text-muted-foreground">{message}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+);
+
+const FilePicker = ({
+  isPending,
+  isDisabled,
+  onFiles,
+}: {
+  isPending: boolean;
+  isDisabled: boolean;
+  onFiles: (files: File[]) => void;
+}) => {
+  const input = useRef<HTMLInputElement>(null);
+
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        multiple
+        hidden
+        aria-label="Workflow files"
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          onFiles(files);
+        }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isDisabled}
+        aria-busy={isPending}
+        onClick={() => input.current?.click()}
+      >
+        {isPending ? (
+          <Loader2Icon aria-hidden className="animate-spin" />
+        ) : (
+          <FileUpIcon aria-hidden />
+        )}
+        Import from file
+      </Button>
+    </>
+  );
 };
 
 const formatNeeds = (needs: string[]) =>
@@ -145,19 +262,30 @@ const Tile = ({
   </button>
 );
 
-export const TemplateGrid = () => {
-  const { start, pendingId, modal } = useStartWorkflow();
+export const TemplateGrid = ({ onImported }: { onImported?: () => void }) => {
+  const { start, importFiles, importResult, pendingId, modal } =
+    useStartWorkflow(onImported);
   const isDisabled = pendingId !== null;
 
   return (
     <>
       {modal}
       <div className="space-y-6">
+        {importResult && <ImportProblems {...importResult} />}
         {TEMPLATE_GROUPS.map(({ title, templates }, index) => (
           <section key={title} aria-label={title} className="space-y-2.5">
-            <h3 className="text-sm font-medium text-muted-foreground">
-              {title}
-            </h3>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-medium text-muted-foreground">
+                {title}
+              </h3>
+              {index === 0 && (
+                <FilePicker
+                  isPending={pendingId === FROM_FILE}
+                  isDisabled={isDisabled}
+                  onFiles={importFiles}
+                />
+              )}
+            </div>
             <ul className="grid gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
               {index === 0 && (
                 <li>
@@ -213,7 +341,7 @@ export const TemplateDialog = ({
         </DialogDescription>
       </DialogHeader>
       <div className="min-h-0 overflow-y-auto p-5 sm:p-6">
-        <TemplateGrid />
+        <TemplateGrid onImported={() => onOpenChange(false)} />
       </div>
     </DialogContent>
   </Dialog>

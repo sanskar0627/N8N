@@ -6,12 +6,14 @@ import {
 import { persistNodeSecret } from "@/features/credentials/lib/node-secret";
 import { reloadSchedules } from "@/features/triggers/lib/scheduler";
 import { isActiveSchedule } from "@/features/triggers/lib/server-fields";
+import { isTimedTrigger } from "@/features/triggers/lib/timed-triggers";
 import {
   assertScheduleLimit,
   type ScheduleLimit,
 } from "@/features/triggers/server/schedule-limit";
+import { releaseTelegramTriggers } from "@/features/triggers/server/telegram-connection";
 import type { Prisma } from "@/generated/prisma/client";
-import { NodeType } from "@/generated/prisma/enums";
+import type { NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import {
   cleanEdges,
@@ -20,24 +22,9 @@ import {
   mergeStoredNodeData,
   type NodesInput,
 } from "./graph";
+import { lockWorkflow, WORKFLOW_NOT_FOUND } from "./lock-workflow";
 
-export const WORKFLOW_NOT_FOUND = "Workflow not found";
-
-export const lockWorkflow = async (
-  tx: Prisma.TransactionClient,
-  workflowId: string,
-  userId: string,
-) => {
-  const rows = await tx.$queryRaw<unknown[]>`
-    SELECT "id" FROM "Workflow"
-    WHERE "id" = ${workflowId} AND "userId" = ${userId}
-    FOR NO KEY UPDATE
-  `;
-
-  if (rows.length === 0) {
-    throw new TRPCError({ code: "NOT_FOUND", message: WORKFLOW_NOT_FOUND });
-  }
-};
+export { lockWorkflow, WORKFLOW_NOT_FOUND };
 
 type GraphInput = {
   workflowId: string;
@@ -47,9 +34,17 @@ type GraphInput = {
   getScheduleLimit?: ScheduleLimit;
 };
 
+type StoredTrigger = {
+  id: string;
+  type: string;
+  workflowId: string;
+  data: unknown;
+};
+
 export const writeWorkflowGraph = async (
   tx: Prisma.TransactionClient,
   { workflowId, userId, nodes, edges, getScheduleLimit }: GraphInput,
+  onRemoved?: (removed: StoredTrigger[]) => void,
 ) => {
   const problem = findGraphProblem(nodes);
   if (problem) {
@@ -114,6 +109,13 @@ export const writeWorkflowGraph = async (
   const created = records.filter((record) => !stored.has(record.id));
   const updated = records.filter((record) => stored.has(record.id));
 
+  const typeById = new Map(records.map(({ id, type }) => [id, type]));
+  onRemoved?.(
+    [...stored.values()]
+      .filter(({ id, type }) => typeById.get(id) !== type)
+      .map((node) => ({ ...node, workflowId })),
+  );
+
   await tx.connection.deleteMany({ where: { workflowId } });
   await tx.node.deleteMany({
     where: { workflowId, id: { notIn: nodeIds } },
@@ -164,12 +166,17 @@ export const writeWorkflowGraph = async (
 };
 
 export const saveWorkflowGraph = async (input: GraphInput) => {
+  let removed: StoredTrigger[] = [];
   const workflow = await prisma.$transaction(
-    (tx) => writeWorkflowGraph(tx, input),
+    (tx) =>
+      writeWorkflowGraph(tx, input, (nodes) => {
+        removed = nodes;
+      }),
     { maxWait: 10_000, timeout: 20_000 },
   );
-  if (input.nodes.some(({ type }) => type === NodeType.SCHEDULE_TRIGGER)) {
+  if (input.nodes.some(({ type }) => isTimedTrigger(type))) {
     reloadSchedules();
   }
+  void releaseTelegramTriggers(removed, input.userId);
   return workflow;
 };

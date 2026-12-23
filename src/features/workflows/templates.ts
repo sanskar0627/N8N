@@ -59,7 +59,7 @@ const httpRequest = (
 const ai = (
   type: AiNodeType,
   variableName: string,
-  prompts: { userPrompt: string; systemPrompt?: string },
+  prompts: { userPrompt: string; systemPrompt?: string; answerAsJson?: true },
 ): TemplateStep => ({
   id: variableName,
   type,
@@ -121,6 +121,32 @@ const onBranch = (
   next: TemplateStep,
 ): TemplateStep => ({ ...next, after: [{ step, branch }] });
 
+const named = (stepName: string, step: TemplateStep): TemplateStep => ({
+  ...step,
+  data: { ...step.data, stepName },
+});
+
+const githubIssue = (
+  variableName: string,
+  text: { title: string; content: string; labels?: string },
+): TemplateStep => ({
+  id: variableName,
+  type: NodeType.GITHUB_ISSUE,
+  data: { variableName, repo: "", labels: "", ...text },
+});
+
+const notionPage = (variableName: string, content: string): TemplateStep => ({
+  id: variableName,
+  type: NodeType.NOTION,
+  data: {
+    variableName,
+    dataSourceId: "",
+    databaseName: "",
+    fields: [],
+    content,
+  },
+});
+
 export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   {
     id: "exchange-rates",
@@ -128,7 +154,7 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "See what a dollar is worth in other currencies.",
     steps: [
       trigger(NodeType.MANUAL_TRIGGER),
-      httpRequest("exchangeRates", EXCHANGE_RATES_URL),
+      named("Get the rates", httpRequest("exchangeRates", EXCHANGE_RATES_URL)),
     ],
   },
   {
@@ -137,7 +163,10 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "Open any page and see whether it answers.",
     steps: [
       trigger(NodeType.MANUAL_TRIGGER),
-      httpRequest("websiteCheck", "https://example.com"),
+      named(
+        "Open the page",
+        httpRequest("websiteCheck", "https://example.com"),
+      ),
     ],
   },
   {
@@ -146,10 +175,28 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "Fetch today's top stories and let AI sum them up.",
     steps: [
       trigger(NodeType.MANUAL_TRIGGER),
-      httpRequest("topStories", TOP_STORIES_URL),
-      ai(NodeType.GEMINI, "newsSummary", {
-        userPrompt: NEWS_PROMPT,
-      }),
+      named("Top stories", httpRequest("topStories", TOP_STORIES_URL)),
+      named(
+        "Sum up the news",
+        ai(NodeType.GEMINI, "newsSummary", {
+          userPrompt: NEWS_PROMPT,
+        }),
+      ),
+    ],
+  },
+  {
+    id: "free-ai-ideas",
+    name: "Ask a free AI model",
+    benefit: "One OpenRouter key, no payment. Change the question to yours.",
+    steps: [
+      trigger(NodeType.MANUAL_TRIGGER),
+      named(
+        "Ask for ideas",
+        ai(NodeType.OPENROUTER, "ideas", {
+          userPrompt:
+            "Give me five small habits that make a workday calmer. One short line each.",
+        }),
+      ),
     ],
   },
   {
@@ -158,10 +205,13 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "Turn a few notes into a message and share it on Discord.",
     steps: [
       trigger(NodeType.MANUAL_TRIGGER),
-      ai(NodeType.GEMINI, "post", {
-        userPrompt:
-          "Write a short, friendly announcement from these notes:\n\n- We launched a new version today\n- It is faster and easier to use\n- Everyone can try it for free\n\nReply with the announcement only.",
-      }),
+      named(
+        "Write the post",
+        ai(NodeType.GEMINI, "post", {
+          userPrompt:
+            "Write a short, friendly announcement from these notes:\n\n- We launched a new version today\n- It is faster and easier to use\n- Everyone can try it for free\n\nReply with the announcement only.",
+        }),
+      ),
       message(NodeType.DISCORD, "announcement", "{{post.geminiResponse}}"),
     ],
   },
@@ -171,14 +221,44 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "AI writes a reply to each answer and sends it to Slack.",
     steps: [
       trigger(NodeType.GOOGLE_FORM_TRIGGER),
-      ai(NodeType.GEMINI, "replyDraft", {
-        userPrompt:
-          "Someone filled in our form \"{{googleForm.formTitle}}\". Their answers:\n\n{{json googleForm.responses}}\n\nWrite a warm, helpful reply of at most five sentences. Don't promise anything the answers don't mention.",
-      }),
+      named(
+        "Draft a reply",
+        ai(NodeType.GEMINI, "replyDraft", {
+          userPrompt:
+            "Someone filled in our form \"{{googleForm.formTitle}}\". Their answers:\n\n{{json googleForm.responses}}\n\nWrite a warm, helpful reply of at most five sentences. Don't promise anything the answers don't mention.",
+        }),
+      ),
       message(
         NodeType.SLACK,
         "slackMessage",
         "New answer to {{googleForm.formTitle}}\n\nSuggested reply:\n{{replyDraft.geminiResponse}}",
+      ),
+    ],
+  },
+  {
+    id: "form-facts",
+    name: "Spot urgent form answers",
+    benefit: "AI rates each answer. Only the urgent ones reach Slack.",
+    steps: [
+      trigger(NodeType.GOOGLE_FORM_TRIGGER),
+      ai(NodeType.GEMINI, "facts", {
+        userPrompt:
+          'Someone filled in our form. Their answers:\n\n{{json googleForm.responses}}\n\nReply with these fields:\n"urgent": true if someone should act today, otherwise false\n"summary": one short sentence',
+        answerAsJson: true,
+      }),
+      condition("isUrgent", {
+        value: "{{facts.data.urgent}}",
+        operator: "is_true",
+        compare: "",
+      }),
+      onBranch(
+        "yes",
+        "isUrgent",
+        message(
+          NodeType.SLACK,
+          "slackMessage",
+          "Urgent answer to {{googleForm.formTitle}}\n{{facts.data.summary}}",
+        ),
       ),
     ],
   },
@@ -192,6 +272,37 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
         NodeType.DISCORD,
         "discordMessage",
         "New answer to {{googleForm.formTitle}}\n{{#each googleForm.responses}}\n**{{@key}}**\n{{this}}\n{{/each}}",
+      ),
+    ],
+  },
+  {
+    id: "form-to-github",
+    name: "Turn bug reports into GitHub issues",
+    benefit: "Each answer to your form becomes an issue to work on.",
+    steps: [
+      trigger(NodeType.GOOGLE_FORM_TRIGGER),
+      named(
+        "Create the issue",
+        githubIssue("issue", {
+          title: "New answer to {{googleForm.formTitle}}",
+          content:
+            "{{#each googleForm.responses}}**{{@key}}**\n{{this}}\n\n{{/each}}",
+        }),
+      ),
+    ],
+  },
+  {
+    id: "form-to-notion",
+    name: "Collect form answers in Notion",
+    benefit: "Every answer becomes a page in your database.",
+    steps: [
+      trigger(NodeType.GOOGLE_FORM_TRIGGER),
+      named(
+        "Add the answer",
+        notionPage(
+          "notionPage",
+          "{{#each googleForm.responses}}{{@key}}\n{{this}}\n\n{{/each}}",
+        ),
       ),
     ],
   },
@@ -233,11 +344,14 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
       trigger(NodeType.STRIPE_TRIGGER, {
         allowedEventTypes: ["checkout.session.completed"],
       }),
-      condition("isBig", {
-        value: "{{stripe.total}}",
-        operator: "greater_than",
-        compare: "100",
-      }),
+      named(
+        "Is it a big payment?",
+        condition("isBig", {
+          value: "{{stripe.total}}",
+          operator: "greater_than",
+          compare: "100",
+        }),
+      ),
       onBranch(
         "yes",
         "isBig",
@@ -268,10 +382,13 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "AI tells everyone on Discord what a change is about.",
     steps: [
       trigger(NodeType.GITHUB_TRIGGER, { events: ["pull_request"] }),
-      ai(NodeType.GEMINI, "explanation", {
-        userPrompt:
-          "A pull request was opened in {{github.repo}}.\n\nTitle: {{github.title}}\nDescription:\n{{github.message}}\n\nExplain in at most three short sentences what it changes and why it matters. Write for someone who doesn't code, and only use what is written above.",
-      }),
+      named(
+        "Explain the change",
+        ai(NodeType.GEMINI, "explanation", {
+          userPrompt:
+            "A pull request was opened in {{github.repo}}.\n\nTitle: {{github.title}}\nDescription:\n{{github.message}}\n\nExplain in at most three short sentences what it changes and why it matters. Write for someone who doesn't code, and only use what is written above.",
+        }),
+      ),
       message(
         NodeType.DISCORD,
         "discordMessage",
@@ -285,23 +402,32 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "AI reads each answer. Praise is emailed, problems go to Slack.",
     steps: [
       trigger(NodeType.GOOGLE_FORM_TRIGGER),
-      ai(NodeType.GEMINI, "mood", {
-        userPrompt:
-          "Someone filled in our form. Their answers:\n\n{{json googleForm.responses}}\n\nIs this good or bad feedback? Reply with one word only: GOOD or BAD.",
-      }),
-      condition("isGood", {
-        value: "{{mood.geminiResponse}}",
-        operator: "starts_with",
-        compare: "GOOD",
-      }),
+      named(
+        "Read the mood",
+        ai(NodeType.GEMINI, "mood", {
+          userPrompt:
+            "Someone filled in our form. Their answers:\n\n{{json googleForm.responses}}\n\nIs this good or bad feedback? Reply with one word only: GOOD or BAD.",
+        }),
+      ),
+      named(
+        "Is it good feedback?",
+        condition("isGood", {
+          value: "{{mood.geminiResponse}}",
+          operator: "starts_with",
+          compare: "GOOD",
+        }),
+      ),
       onBranch(
         "yes",
         "isGood",
-        email("praise", {
-          subject: "Good feedback on {{googleForm.formTitle}}",
-          content:
-            "Someone left good feedback:\n{{#each googleForm.responses}}\n{{@key}}\n{{this}}\n{{/each}}",
-        }),
+        named(
+          "Share the praise",
+          email("praise", {
+            subject: "Good feedback on {{googleForm.formTitle}}",
+            content:
+              "Someone left good feedback:\n{{#each googleForm.responses}}\n{{@key}}\n{{this}}\n{{/each}}",
+          }),
+        ),
       ),
       onBranch(
         "no",
@@ -320,16 +446,28 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "Checks a page every hour and alerts you on Telegram.",
     steps: [
       schedule({ mode: "hourly", minute: 0 }),
-      httpRequest("website", "https://example.com", { keepGoing: true }),
-      condition("isUp", {
-        value: "{{website.ok}}",
-        operator: "is_true",
-        compare: "",
-      }),
+      named(
+        "Open the page",
+        httpRequest("website", "https://example.com", { keepGoing: true }),
+      ),
+      named(
+        "Is it up?",
+        condition("isUp", {
+          value: "{{website.ok}}",
+          operator: "is_true",
+          compare: "",
+        }),
+      ),
       onBranch(
         "no",
         "isUp",
-        telegram("alert", "Your website is not answering.\n{{website.error}}"),
+        named(
+          "Tell me it is down",
+          telegram(
+            "alert",
+            "Your website is not answering.\n{{website.error}}",
+          ),
+        ),
       ),
     ],
   },
@@ -339,12 +477,16 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "Start each day knowing what a dollar is worth.",
     steps: [
       schedule({ mode: "daily", time: "09:00" }),
-      httpRequest("exchangeRates", EXCHANGE_RATES_URL),
-      email("ratesEmail", {
-        subject: "Exchange rates for {{exchangeRates.httpResponse.data.date}}",
-        content:
-          "One US dollar is worth:\n\n{{#each exchangeRates.httpResponse.data.rates}}\n{{@key}}: {{this}}\n{{/each}}",
-      }),
+      named("Get the rates", httpRequest("exchangeRates", EXCHANGE_RATES_URL)),
+      named(
+        "Email the rates",
+        email("ratesEmail", {
+          subject:
+            "Exchange rates for {{exchangeRates.httpResponse.data.date}}",
+          content:
+            "One US dollar is worth:\n\n{{#each exchangeRates.httpResponse.data.rates}}\n{{@key}}: {{this}}\n{{/each}}",
+        }),
+      ),
     ],
   },
   {
@@ -353,9 +495,15 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     benefit: "AI picks five stories a day and sends them on Telegram.",
     steps: [
       schedule({ mode: "daily", time: "08:00" }),
-      httpRequest("topStories", TOP_STORIES_URL),
-      ai(NodeType.GEMINI, "newsSummary", { userPrompt: NEWS_PROMPT }),
-      telegram("newsMessage", "{{newsSummary.geminiResponse}}"),
+      named("Top stories", httpRequest("topStories", TOP_STORIES_URL)),
+      named(
+        "Sum up the news",
+        ai(NodeType.GEMINI, "newsSummary", { userPrompt: NEWS_PROMPT }),
+      ),
+      named(
+        "Send the news",
+        telegram("newsMessage", "{{newsSummary.geminiResponse}}"),
+      ),
     ],
   },
   {
@@ -465,6 +613,14 @@ const CREDENTIAL_NEEDS: Partial<Record<CredentialType, string>> = {
   SLACK: "a Slack channel",
   TELEGRAM: "a Telegram bot",
   RESEND: "a Resend key",
+  GITHUB: "a GitHub token",
+  NOTION: "a Notion connection",
+  AIRTABLE: "an Airtable token",
+  OPENAI: "an OpenAI key",
+  GROQ: "a Groq key",
+  MISTRAL: "a Mistral key",
+  DEEPSEEK: "a DeepSeek key",
+  XAI: "an xAI key",
 };
 
 const TRIGGER_NEEDS: Partial<Record<NodeType, string>> = {
@@ -472,13 +628,18 @@ const TRIGGER_NEEDS: Partial<Record<NodeType, string>> = {
   STRIPE_TRIGGER: "a Stripe account",
   GITHUB_TRIGGER: "a GitHub repo",
   WEBHOOK_TRIGGER: "an app that can call a link",
+  TELEGRAM_TRIGGER: "a Telegram bot",
+  RSS_TRIGGER: "a feed or website",
+  GITLAB_TRIGGER: "a GitLab project",
+  SHOPIFY_TRIGGER: "a Shopify store",
+  TYPEFORM_TRIGGER: "a Typeform",
 };
 
 export const getTemplateNeeds = ({ steps }: WorkflowTemplate): string[] => {
-  const needs = steps.flatMap(({ type }) => {
+  const needs = steps.flatMap(({ type, data }) => {
     if (isTriggerType(type)) return TRIGGER_NEEDS[type] ?? [];
     if (!isCredentialNodeType(type)) return [];
-    const credentialType = getCredentialTypeForNode(type);
+    const credentialType = getCredentialTypeForNode(type, data);
     return (
       CREDENTIAL_NEEDS[credentialType] ??
       `${CREDENTIAL_CONFIG[credentialType].label} access`

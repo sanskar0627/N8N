@@ -27,6 +27,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { NodeIcon } from "@/features/editor/components/node-icon";
+import { StepLabel } from "@/features/editor/components/step-label";
 import {
   type NodeHint,
   useEditor,
@@ -40,6 +41,7 @@ import {
   isTriggerType,
 } from "@/features/editor/lib/node-catalog";
 import { getTriggerSetup } from "@/features/editor/lib/setup-guide";
+import { getStepLabel } from "@/features/editor/lib/step-name";
 import { useNodeStatus } from "@/features/executions/hooks/use-node-status";
 import {
   BRANCH_LABELS,
@@ -48,6 +50,10 @@ import {
   getBranch,
   hasBranches,
 } from "@/features/executions/lib/branches";
+import { withoutStepPrefix } from "@/features/executions/lib/step-summary";
+import { UpgradeButton } from "@/features/subscriptions/components/upgrade-button";
+import { useIsSchedulePaused } from "@/features/triggers/hooks/use-paused-schedules";
+import { isTimedTrigger } from "@/features/triggers/lib/timed-triggers";
 import { NodeType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 
@@ -117,9 +123,6 @@ const AddStepButton = ({
   </button>
 );
 
-const withoutNodeName = (error: string) =>
-  error.replace(/^[\w ]{1,30} node: /i, "");
-
 const useHover = () => {
   const [isHovered, setIsHovered] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -155,6 +158,7 @@ export const WorkflowNode = memo(
     const graphHint = useNodeHint(id);
     const run = useNodeStatus(stream, id);
     const nextSteps = useNodeConnections({ id, handleType: "source" });
+    const isOverLimit = useIsSchedulePaused(id, isTimedTrigger(type));
 
     const definition = getNodeDefinition(type);
     if (!definition) return null;
@@ -182,9 +186,10 @@ export const WorkflowNode = memo(
       typeof data.variableName === "string" ? data.variableName : "";
     const summary = getNodeSummary(type, data);
     const live = getLiveState(type, data);
+    const isPaused = isOverLimit && live?.isOn === true;
     const detail =
       run?.status === "error"
-        ? withoutNodeName(run.error ?? "This step failed")
+        ? withoutStepPrefix(run.error ?? "This step failed")
         : null;
 
     return (
@@ -292,13 +297,18 @@ export const WorkflowNode = memo(
           ))}
         {branches.length === 0 && nextSteps.length === 0 && !dragging && (
           <AddStepButton
-            label={`Add a step after ${definition.label}`}
+            label={`Add a step after ${getStepLabel({ type, data })}`}
             onClick={() => openPicker({ sourceId: id })}
           />
         )}
 
         <div className="absolute top-full left-1/2 mt-2 w-40 -translate-x-1/2 text-center leading-tight">
-          <p className="truncate text-sm font-medium">{definition.label}</p>
+          <StepLabel
+            id={id}
+            type={type}
+            data={data}
+            onOpen={hasSettings ? () => openSettings(id) : undefined}
+          />
           {detail ? (
             <p title={detail} className="line-clamp-2 text-xs text-red-700">
               {detail}
@@ -325,6 +335,14 @@ export const WorkflowNode = memo(
             >
               {hint.message}
             </p>
+          ) : isPaused ? (
+            <>
+              <p className="text-xs text-amber-700">
+                <span className="font-medium">Paused</span>, over the free plan
+                limit
+              </p>
+              <UpgradeButton className="nodrag nopan mt-1.5 h-7 px-2.5 text-xs" />
+            </>
           ) : (
             <p
               title={summary}

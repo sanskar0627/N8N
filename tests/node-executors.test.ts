@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import { APICallError, RetryError } from "ai";
-import { anthropicExecutor } from "../src/features/executions/components/anthropic/executor";
+import { describeAiError } from "../src/features/ai/server/describe-error";
+import { aiExecutors } from "../src/features/executions/components/ai-node/executor";
 import { discordExecutor } from "../src/features/executions/components/discord/executor";
-import { geminiExecutor } from "../src/features/executions/components/gemini/executor";
-import { openaiExecutor } from "../src/features/executions/components/openai/executor";
 import { slackExecutor } from "../src/features/executions/components/slack/executor";
-import { describeAiError } from "../src/features/executions/lib/ai-text";
 import { getAllowedMentions } from "../src/features/executions/lib/discord-mentions";
 import type { StepTools } from "../src/features/executions/types";
 
@@ -62,7 +60,11 @@ test("AI nodes run without Inngest step tools", async () => {
     }),
   );
   assert.deepEqual(
-    await run(geminiExecutor, { apiKey: "k", userPrompt: "{{a}}" }, { a: 1 }),
+    await run(
+      aiExecutors.GEMINI,
+      { apiKey: "k", userPrompt: "{{a}}" },
+      { a: 1 },
+    ),
     { a: 1, out: { geminiResponse: "hi" } },
   );
 });
@@ -80,7 +82,7 @@ test("every AI provider returns text without step.ai", async () => {
       usage: { input_tokens: 1, output_tokens: 1 },
     }),
   );
-  assert.deepEqual(await run(anthropicExecutor, data), {
+  assert.deepEqual(await run(aiExecutors.ANTHROPIC, data), {
     out: { anthropicResponse: "claude" },
   });
 
@@ -98,22 +100,22 @@ test("every AI provider returns text without step.ai", async () => {
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     }),
   );
-  assert.deepEqual(await run(openaiExecutor, data), {
+  assert.deepEqual(await run(aiExecutors.OPENAI, data), {
     out: { openAIResponse: "router" },
   });
 });
 
 test("AI nodes report an empty prompt and an empty answer", async () => {
   await assert.rejects(
-    run(geminiExecutor, { apiKey: "k", userPrompt: "{{form.name}}" }),
+    run(aiExecutors.GEMINI, { apiKey: "k", userPrompt: "{{form.name}}" }),
     /prompt is empty\. No value for \{\{form\.name\}\}/,
   );
   stubFetch(() =>
     Response.json({ candidates: [{ content: {}, finishReason: "SAFETY" }] }),
   );
   await assert.rejects(
-    run(geminiExecutor, { apiKey: "k", userPrompt: "x" }),
-    /returned no text \(finish reason: content-filter\)/,
+    run(aiExecutors.GEMINI, { apiKey: "k", userPrompt: "x" }),
+    /Google blocked the answer.*\(finish reason: content-filter\)/,
   );
 });
 
@@ -135,7 +137,10 @@ test("explains AI provider failures without leaking the key", () => {
     describe(failure(400, "API key not valid. Please pass a valid API key.")),
     /rejected the API key/,
   );
-  assert.match(describe(failure(404, "nope")), /"m-1" is not available/);
+  assert.match(
+    describe(failure(404, "nope")),
+    /"m-1" is not available from The provider/,
+  );
   assert.match(
     describe(
       new RetryError({

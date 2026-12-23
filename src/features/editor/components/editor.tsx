@@ -71,7 +71,7 @@ const isPlainStepClick = (event: ReactMouseEvent) => {
   const target = event.target instanceof Element ? event.target : null;
   return Boolean(
     target?.closest(".react-flow__node") &&
-      !target.closest("button, .react-flow__handle"),
+      !target.closest("button, input, [data-step-label], .react-flow__handle"),
   );
 };
 

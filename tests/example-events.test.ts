@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { nodeDefinitions } from "@/features/editor/lib/node-definitions";
 import {
   getExampleEvent,
   isExampleEvent,
@@ -42,6 +43,12 @@ test("a stored example is not mistaken for received data", () => {
     NodeType.GITHUB_TRIGGER,
     NodeType.GOOGLE_FORM_TRIGGER,
     NodeType.WEBHOOK_TRIGGER,
+    NodeType.GITLAB_TRIGGER,
+    NodeType.SHOPIFY_TRIGGER,
+    NodeType.TYPEFORM_TRIGGER,
+    NodeType.TELEGRAM_TRIGGER,
+    NodeType.RSS_TRIGGER,
+    NodeType.WORKFLOW_FAILED_TRIGGER,
   ]) {
     const stored = JSON.parse(JSON.stringify(getExampleEvent(type)));
     assert.equal(isExampleEvent(type, stored), true, type);
@@ -57,6 +64,31 @@ test("a stored example is not mistaken for received data", () => {
     }),
     false,
   );
+});
+
+test("example data fills every value a trigger offers", () => {
+  const optional = [
+    "command",
+    "commandText",
+    "action",
+    "status",
+    "score",
+    "number",
+  ];
+  for (const { type, group, outputs } of nodeDefinitions) {
+    const data = getExampleEvent(type);
+    if (group !== "trigger" || Object.keys(data).length === 0) continue;
+    for (const { path } of outputs) {
+      const value = path
+        .split(".")
+        .reduce<unknown>(
+          (current, key) => (current as Record<string, unknown>)?.[key],
+          data,
+        );
+      if (optional.includes(path.split(".")[1])) continue;
+      assert.notEqual(value ?? "", "", path);
+    }
+  }
 });
 
 test("every template appears in exactly one group", () => {

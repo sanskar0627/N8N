@@ -1,0 +1,318 @@
+{
+  "format": "m9m-workflow",
+  "version": 1,
+  "name": "Incident commander",
+  "steps": [
+    {
+      "id": "manual-trigger",
+      "type": "MANUAL_TRIGGER",
+      "position": {
+        "x": 0,
+        "y": 80
+      },
+      "data": {
+        "stepName": "Check now"
+      }
+    },
+    {
+      "id": "schedule-trigger",
+      "type": "SCHEDULE_TRIGGER",
+      "position": {
+        "x": 0,
+        "y": 240
+      },
+      "data": {
+        "schedule": {
+          "active": false,
+          "rule": {
+            "every": 10,
+            "mode": "minutes"
+          },
+          "timezone": "Asia/Kolkata"
+        },
+        "stepName": "Every 10 minutes"
+      }
+    },
+    {
+      "id": "website",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 220,
+        "y": 160
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://m9m.sanskarshukla.com/api/health",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Is our site up?",
+        "variableName": "website"
+      }
+    },
+    {
+      "id": "githubStatus",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://www.githubstatus.com/api/v2/status.json",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Is GitHub up?",
+        "variableName": "githubStatus"
+      }
+    },
+    {
+      "id": "cloudflareStatus",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 440,
+        "y": 160
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://www.cloudflarestatus.com/api/v2/status.json",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Is Cloudflare up?",
+        "variableName": "cloudflareStatus"
+      }
+    },
+    {
+      "id": "paymentsApi",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 440,
+        "y": 320
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://postman-echo.com/status/503",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Are payments up?",
+        "variableName": "paymentsApi"
+      }
+    },
+    {
+      "id": "isAnythingWrong",
+      "type": "CONDITION",
+      "position": {
+        "x": 660,
+        "y": 160
+      },
+      "data": {
+        "match": "any",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "",
+            "operator": "is_false",
+            "value": "{{website.ok}}"
+          },
+          {
+            "compare": "",
+            "operator": "is_false",
+            "value": "{{paymentsApi.ok}}"
+          },
+          {
+            "compare": "none",
+            "operator": "is_not",
+            "value": "{{githubStatus.httpResponse.data.status.indicator}}"
+          },
+          {
+            "compare": "none",
+            "operator": "is_not",
+            "value": "{{cloudflareStatus.httpResponse.data.status.indicator}}"
+          }
+        ],
+        "stepName": "Is anything wrong?",
+        "variableName": "isAnythingWrong"
+      }
+    },
+    {
+      "id": "incidentNote",
+      "type": "GEMINI",
+      "position": {
+        "x": 880,
+        "y": 80
+      },
+      "data": {
+        "model": "gemini-3.6-flash",
+        "stepName": "Write the incident note",
+        "systemPrompt": "You are the incident commander for a small online product. Be calm and precise, and only use the facts given.",
+        "userPrompt": "Write an incident note from these checks.\n\nOur website: working {{website.ok}}, problem: {{website.error}}\nOur payments service: working {{paymentsApi.ok}}, problem: {{paymentsApi.error}}\nGitHub: {{githubStatus.httpResponse.data.status.description}}\nCloudflare: {{cloudflareStatus.httpResponse.data.status.description}}\n\nStart with one word: CRITICAL if our website or our payments service is not working, otherwise MINOR. Then, on new lines, say what is affected, the likely cause, and the first thing to check. At most 90 words, plain text.",
+        "variableName": "incidentNote"
+      }
+    },
+    {
+      "id": "allClear",
+      "type": "SLACK",
+      "position": {
+        "x": 880,
+        "y": 240
+      },
+      "data": {
+        "content": "All clear. Website, payments, GitHub and Cloudflare are working.",
+        "stepName": "Say all is well",
+        "variableName": "allClear"
+      }
+    },
+    {
+      "id": "isCritical",
+      "type": "CONDITION",
+      "position": {
+        "x": 1100,
+        "y": 80
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "CRITICAL",
+            "operator": "starts_with",
+            "value": "{{incidentNote.geminiResponse}}"
+          }
+        ],
+        "stepName": "Is it critical?",
+        "variableName": "isCritical"
+      }
+    },
+    {
+      "id": "callOnDuty",
+      "type": "TELEGRAM",
+      "position": {
+        "x": 1320,
+        "y": -80
+      },
+      "data": {
+        "chatId": "",
+        "content": "Incident\n\n{{incidentNote.geminiResponse}}",
+        "hidePreview": true,
+        "stepName": "Wake up on-call",
+        "variableName": "callOnDuty"
+      }
+    },
+    {
+      "id": "emailTeam",
+      "type": "EMAIL",
+      "position": {
+        "x": 1320,
+        "y": 80
+      },
+      "data": {
+        "content": "{{incidentNote.geminiResponse}}\n\nWebsite: {{website.error}}\nPayments: {{paymentsApi.error}}",
+        "from": "",
+        "replyTo": "",
+        "stepName": "Email the team",
+        "subject": "Critical incident: payments or website down",
+        "to": "",
+        "variableName": "emailTeam"
+      }
+    },
+    {
+      "id": "teamHeadsUp",
+      "type": "SLACK",
+      "position": {
+        "x": 1320,
+        "y": 240
+      },
+      "data": {
+        "content": "Small problem, nobody needs to wake up.\n\n{{incidentNote.geminiResponse}}",
+        "stepName": "Heads-up on Slack",
+        "variableName": "teamHeadsUp"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "manual-trigger",
+      "to": "website"
+    },
+    {
+      "from": "schedule-trigger",
+      "to": "website"
+    },
+    {
+      "from": "website",
+      "to": "githubStatus"
+    },
+    {
+      "from": "website",
+      "to": "cloudflareStatus"
+    },
+    {
+      "from": "website",
+      "to": "paymentsApi"
+    },
+    {
+      "from": "githubStatus",
+      "to": "isAnythingWrong"
+    },
+    {
+      "from": "cloudflareStatus",
+      "to": "isAnythingWrong"
+    },
+    {
+      "from": "paymentsApi",
+      "to": "isAnythingWrong"
+    },
+    {
+      "from": "isAnythingWrong",
+      "to": "incidentNote",
+      "branch": "yes"
+    },
+    {
+      "from": "isAnythingWrong",
+      "to": "allClear",
+      "branch": "no"
+    },
+    {
+      "from": "incidentNote",
+      "to": "isCritical"
+    },
+    {
+      "from": "isCritical",
+      "to": "callOnDuty",
+      "branch": "yes"
+    },
+    {
+      "from": "isCritical",
+      "to": "emailTeam",
+      "branch": "yes"
+    },
+    {
+      "from": "isCritical",
+      "to": "teamHeadsUp",
+      "branch": "no"
+    }
+  ]
+}

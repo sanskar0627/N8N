@@ -13,6 +13,7 @@ export type EditorContextValue = CanvasActions & {
   openPicker: (options?: AddNodeOptions) => void;
   openSettings: (nodeId: string) => void;
   openTest: (nodeId: string) => void;
+  startRename: (nodeId: string | null) => void;
   saveWithFeedback: () => Promise<void>;
   runWithTestData: (triggerId: string) => void;
   testRunRef: RefObject<((triggerId: string) => void) | null>;
@@ -25,6 +26,11 @@ export const useEditor = () => {
   if (!value) throw new Error("useEditor must be used inside the editor");
   return value;
 };
+
+export const RenamingStepContext = createContext<string | null>(null);
+
+export const useIsRenaming = (nodeId: string) =>
+  useContext(RenamingStepContext) === nodeId;
 
 export type NodeHint = {
   tone: "warning" | "muted";

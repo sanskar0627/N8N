@@ -1,9 +1,18 @@
 import type { Edge, Node } from "@xyflow/react";
+import {
+  isAiNodeType,
+  JSON_OUTPUT_FIELD,
+} from "@/features/executions/components/ai-node/config";
 import { asRecord } from "@/features/executions/lib/record";
 import { getSampleFields, readSample } from "@/features/triggers/lib/sample";
 import { NodeType } from "@/generated/prisma/enums";
 import { getUpstreamIds } from "./graph";
-import { getNodeDefinition, isTriggerType } from "./node-catalog";
+import {
+  getNodeDefinition,
+  isTriggerType,
+  type VariableTemplate,
+} from "./node-catalog";
+import { getStepLabel } from "./step-name";
 import { getTemplateRoots, renameTemplateVariable } from "./template-checks";
 
 export type VariableOption = { token: string; description: string };
@@ -22,11 +31,42 @@ const getVariableName = (node: Pick<Node, "data">) => {
   return typeof name === "string" ? name : "";
 };
 
+const RECEIVED_PATHS: Partial<
+  Record<string, { root: string; parts: string[] }>
+> = {
+  [NodeType.WEBHOOK_TRIGGER]: { root: "webhook", parts: ["body", "query"] },
+  [NodeType.TYPEFORM_TRIGGER]: {
+    root: "typeform",
+    parts: ["answers", "hidden"],
+  },
+};
+
+const JSON_ANSWER_OUTPUTS: VariableTemplate[] = [
+  {
+    path: JSON_OUTPUT_FIELD,
+    helper: "lookup",
+    argument: "field name",
+    description: "One value from the answer, by name",
+  },
+  {
+    path: JSON_OUTPUT_FIELD,
+    helper: "json",
+    description: "The whole answer as JSON",
+  },
+];
+
+const getJsonAnswerOutputs = ({ type, data }: VariableNode) =>
+  isAiNodeType(type ?? "") && data?.answerAsJson === true
+    ? JSON_ANSWER_OUTPUTS
+    : [];
+
 const getReceivedVariables = (node: VariableNode): VariableOption[] => {
-  if (node.type !== NodeType.WEBHOOK_TRIGGER) return [];
-  const webhook = asRecord(readSample(node.data?.sample)?.data.webhook);
-  return ["body", "query"].flatMap((part) =>
-    getSampleFields(`webhook.${part}`, webhook[part] || undefined).map(
+  const paths = RECEIVED_PATHS[node.type ?? ""];
+  if (!paths) return [];
+  const { root, parts } = paths;
+  const received = asRecord(readSample(node.data?.sample)?.data[root]);
+  return parts.flatMap((part) =>
+    getSampleFields(`${root}.${part}`, received[part] || undefined).map(
       ({ token, example }) => ({ token, description: `Example: ${example}` }),
     ),
   );
@@ -47,11 +87,14 @@ export const getUpstreamVariables = (
     if (!isTrigger && !variableName) return [];
 
     const received = getReceivedVariables(node);
-    const outputs = definition.outputs.filter(
-      (output) => received.length === 0 || output.helper !== "lookup",
-    );
+    const outputs = [
+      ...getJsonAnswerOutputs(node),
+      ...(definition.describeOutputs?.(node.data) ?? definition.outputs),
+    ].filter((output) => received.length === 0 || output.helper !== "lookup");
     const variables = outputs.map((output) => {
-      const path = isTrigger ? output.path : `${variableName}.${output.path}`;
+      const path = isTrigger
+        ? output.path
+        : [variableName, output.path].filter(Boolean).join(".");
       const expression = [
         output.helper,
         path,
@@ -66,7 +109,7 @@ export const getUpstreamVariables = (
     return [
       {
         nodeId: id,
-        label: definition.label,
+        label: getStepLabel(node),
         icon: definition.icon,
         variables: [...received, ...variables],
       },
@@ -96,6 +139,10 @@ const TEMPLATE_FIELDS = [
   "to",
   "subject",
   "replyTo",
+  "fields",
+  "title",
+  "labels",
+  "repo",
 ];
 
 const getAvailableRoots = (groups: readonly VariableGroup[]) =>

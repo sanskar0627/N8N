@@ -1,0 +1,323 @@
+{
+  "format": "m9m-workflow",
+  "version": 1,
+  "name": "Trip decider",
+  "steps": [
+    {
+      "id": "manual-trigger",
+      "type": "MANUAL_TRIGGER",
+      "position": {
+        "x": 0,
+        "y": 240
+      },
+      "data": {
+        "stepName": "Start"
+      }
+    },
+    {
+      "id": "tokyo",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 220,
+        "y": 160
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=Tokyo",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Find Tokyo",
+        "variableName": "tokyo"
+      }
+    },
+    {
+      "id": "lisbon",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 220,
+        "y": 320
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=Lisbon",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Find Lisbon",
+        "variableName": "lisbon"
+      }
+    },
+    {
+      "id": "tokyoWeather",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 440,
+        "y": 160
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.open-meteo.com/v1/forecast?latitude={{tokyo.httpResponse.data.results.0.latitude}}&longitude={{tokyo.httpResponse.data.results.0.longitude}}&daily=temperature_2m_max,precipitation_probability_max&forecast_days=3&timezone=auto",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Tokyo forecast",
+        "variableName": "tokyoWeather"
+      }
+    },
+    {
+      "id": "lisbonWeather",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 440,
+        "y": 320
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.open-meteo.com/v1/forecast?latitude={{lisbon.httpResponse.data.results.0.latitude}}&longitude={{lisbon.httpResponse.data.results.0.longitude}}&daily=temperature_2m_max,precipitation_probability_max&forecast_days=3&timezone=auto",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Lisbon forecast",
+        "variableName": "lisbonWeather"
+      }
+    },
+    {
+      "id": "isTokyoNice",
+      "type": "CONDITION",
+      "position": {
+        "x": 660,
+        "y": 240
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "15",
+            "operator": "greater_than",
+            "value": "{{tokyoWeather.httpResponse.data.daily.temperature_2m_max.[0]}}"
+          },
+          {
+            "compare": "40",
+            "operator": "less_than",
+            "value": "{{tokyoWeather.httpResponse.data.daily.precipitation_probability_max.[0]}}"
+          }
+        ],
+        "stepName": "Is Tokyo nice?",
+        "variableName": "isTokyoNice"
+      }
+    },
+    {
+      "id": "tokyoAir",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 880,
+        "y": 80
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://air-quality-api.open-meteo.com/v1/air-quality?latitude={{tokyo.httpResponse.data.results.0.latitude}}&longitude={{tokyo.httpResponse.data.results.0.longitude}}&current=us_aqi",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Air in Tokyo",
+        "variableName": "tokyoAir"
+      }
+    },
+    {
+      "id": "isLisbonNice",
+      "type": "CONDITION",
+      "position": {
+        "x": 880,
+        "y": 320
+      },
+      "data": {
+        "match": "all",
+        "matchCase": false,
+        "rules": [
+          {
+            "compare": "15",
+            "operator": "greater_than",
+            "value": "{{lisbonWeather.httpResponse.data.daily.temperature_2m_max.[0]}}"
+          },
+          {
+            "compare": "40",
+            "operator": "less_than",
+            "value": "{{lisbonWeather.httpResponse.data.daily.precipitation_probability_max.[0]}}"
+          }
+        ],
+        "stepName": "Is Lisbon nice?",
+        "variableName": "isLisbonNice"
+      }
+    },
+    {
+      "id": "yenRate",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 1100,
+        "y": 80
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.frankfurter.dev/v1/latest?symbols=INR&base=JPY",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Yen to rupees",
+        "variableName": "yenRate"
+      }
+    },
+    {
+      "id": "euroRate",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 1100,
+        "y": 240
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://api.frankfurter.dev/v1/latest?symbols=INR&base=EUR",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Euro to rupees",
+        "variableName": "euroRate"
+      }
+    },
+    {
+      "id": "homeReading",
+      "type": "HTTP_REQUEST",
+      "position": {
+        "x": 1100,
+        "y": 400
+      },
+      "data": {
+        "body": "",
+        "endpoint": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=3&attributesToRetrieve=title,url,points&attributesToHighlight=",
+        "headers": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "keepGoing": true,
+        "method": "GET",
+        "stepName": "Something to read",
+        "variableName": "homeReading"
+      }
+    },
+    {
+      "id": "tripCard",
+      "type": "SET_DATA",
+      "position": {
+        "x": 1320,
+        "y": 240
+      },
+      "data": {
+        "content": "{{#if isTokyoNice.result}}Go to Tokyo!\nAir quality index: {{tokyoAir.httpResponse.data.current.us_aqi}} (under 50 is good)\nOne yen is {{yenRate.httpResponse.data.rates.INR}} rupees\n{{else}}{{#if isLisbonNice.result}}Go to Lisbon!\nOne euro is {{euroRate.httpResponse.data.rates.INR}} rupees\n{{else}}{{#if lisbonWeather.ok}}Stay in and read:\n{{#each homeReading.httpResponse.data.hits}}• {{title}}\n{{/each}}{{else}}No forecast right now. Try again later.\n{{/if}}{{/if}}{{/if}}\nTokyo today: {{tokyoWeather.httpResponse.data.daily.temperature_2m_max.0}} °C, {{tokyoWeather.httpResponse.data.daily.precipitation_probability_max.0}}% chance of rain\nLisbon today: {{lisbonWeather.httpResponse.data.daily.temperature_2m_max.0}} °C, {{lisbonWeather.httpResponse.data.daily.precipitation_probability_max.0}}% chance of rain",
+        "fields": [],
+        "mode": "text",
+        "stepName": "Trip card",
+        "variableName": "tripCard"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "manual-trigger",
+      "to": "tokyo"
+    },
+    {
+      "from": "manual-trigger",
+      "to": "lisbon"
+    },
+    {
+      "from": "tokyo",
+      "to": "tokyoWeather"
+    },
+    {
+      "from": "lisbon",
+      "to": "lisbonWeather"
+    },
+    {
+      "from": "tokyoWeather",
+      "to": "isTokyoNice"
+    },
+    {
+      "from": "lisbonWeather",
+      "to": "isTokyoNice"
+    },
+    {
+      "from": "isTokyoNice",
+      "to": "tokyoAir",
+      "branch": "yes"
+    },
+    {
+      "from": "isTokyoNice",
+      "to": "isLisbonNice",
+      "branch": "no"
+    },
+    {
+      "from": "tokyoAir",
+      "to": "yenRate"
+    },
+    {
+      "from": "isLisbonNice",
+      "to": "euroRate",
+      "branch": "yes"
+    },
+    {
+      "from": "isLisbonNice",
+      "to": "homeReading",
+      "branch": "no"
+    },
+    {
+      "from": "yenRate",
+      "to": "tripCard"
+    },
+    {
+      "from": "euroRate",
+      "to": "tripCard"
+    },
+    {
+      "from": "homeReading",
+      "to": "tripCard"
+    }
+  ]
+}

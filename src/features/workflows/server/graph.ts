@@ -4,8 +4,14 @@ import {
   SERVICE_NODE_SECRET_FIELDS,
 } from "@/features/credentials/config";
 import {
+  MAX_STEP_NAME,
+  STEP_NAME_FIELD,
+} from "@/features/editor/lib/step-name";
+import {
   AI_NODE_TYPES,
+  canUseStoredKey,
   isAiNodeType,
+  resolveAiProvider,
 } from "@/features/executions/components/ai-node/config";
 import {
   isWebhookMessageNodeType,
@@ -19,13 +25,14 @@ import {
 } from "@/features/executions/lib/variable-name";
 import {
   copyTriggerData,
+  INTERNAL_FIELDS,
   mergeTriggerData,
 } from "@/features/triggers/lib/server-fields";
 import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 
-const MAX_NODES = 500;
-const MAX_EDGES = 2_000;
+export const MAX_NODES = 500;
+export const MAX_EDGES = 2_000;
 const MAX_NODE_DATA_LENGTH = 256 * 1024;
 const MAX_GRAPH_DATA_LENGTH = 2 * 1024 * 1024;
 const MAX_COORDINATE = 10_000_000;
@@ -91,6 +98,17 @@ export const findGraphProblem = (nodes: NodesInput): string | null => {
     }
     ids.add(node.id);
 
+    const stepName = node.data?.[STEP_NAME_FIELD];
+    if (
+      stepName !== undefined &&
+      (typeof stepName !== "string" || stepName.length > MAX_STEP_NAME)
+    ) {
+      return `A step name can have up to ${MAX_STEP_NAME} characters. Shorten it and try again.`;
+    }
+    if (isAiNodeType(node.type) && !resolveAiProvider(node.type, node.data)) {
+      return "An AI step is connected through a service it can't use. Open the step and choose another one.";
+    }
+
     const variableName = node.data?.variableName;
     if (typeof variableName === "string") {
       const result = variableNameSchema.safeParse(variableName);
@@ -153,6 +171,10 @@ const SECRET_FIELD: Partial<Record<string, string>> = {
   [NodeType.STRIPE_TRIGGER]: "webhookSecret",
   [NodeType.WEBHOOK_TRIGGER]: "secret",
   [NodeType.GITHUB_TRIGGER]: "secret",
+  [NodeType.GITLAB_TRIGGER]: "secret",
+  [NodeType.SHOPIFY_TRIGGER]: "secret",
+  [NodeType.TYPEFORM_TRIGGER]: "secret",
+  [NodeType.TELEGRAM_TRIGGER]: "secret",
   ...Object.fromEntries(AI_NODE_TYPES.map((type) => [type, "apiKey"])),
   ...Object.fromEntries(
     WEBHOOK_MESSAGE_NODE_TYPES.map((type) => [type, "webhookUrl"]),
@@ -163,6 +185,7 @@ const SECRET_FIELD: Partial<Record<string, string>> = {
 export const toClientNodeData = ({ type, data }: StoredNode) => {
   const visible = { ...asRecord(data) };
   delete visible[STORED_SECRET_FLAG];
+  for (const field of INTERNAL_FIELDS) delete visible[field];
   const secretField = SECRET_FIELD[type];
   if (!secretField) return visible;
 
@@ -205,14 +228,16 @@ const copyValue = (value: unknown): unknown => {
 export const copyNodeData = (node: StoredNode): Record<string, unknown> => {
   const visible = toClientNodeData(node);
   delete visible[STORED_SECRET_FLAG];
-  const { headers, endpoint, ...rest } = copyTriggerData(node.type, visible);
+  const { headers, ...rest } = copyTriggerData(node.type, visible);
   const copy = copyValue(rest) as Record<string, unknown>;
 
   if (Array.isArray(headers)) copy.headers = headers.map(copyHeader);
-  if (typeof endpoint === "string") {
-    copy.endpoint =
-      redactSecretsInText(endpoint) === endpoint
-        ? endpoint.replace(SECRET_QUERY, "$1")
+  for (const field of ["endpoint", "feedUrl"]) {
+    const address = rest[field];
+    if (typeof address !== "string") continue;
+    copy[field] =
+      redactSecretsInText(address) === address
+        ? address.replace(SECRET_QUERY, "$1")
         : "";
   }
   return copy;
@@ -245,7 +270,11 @@ export const mergeStoredNodeData = (
     typeof data.credentialId === "string" &&
     data.credentialId.length > 0;
 
-  if (typeof secret === "string" && !usesCredential) {
+  if (
+    typeof secret === "string" &&
+    !usesCredential &&
+    canUseStoredKey(node.type, data)
+  ) {
     data[secretField] = protect(secret);
   }
 

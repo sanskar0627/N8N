@@ -9,7 +9,7 @@ const HELPERS = new Set([
 ]);
 
 const EXPRESSION = /\{\{\{?([\s\S]*?)\}?\}\}/g;
-const STRINGS = /"[^"]*"|'[^']*'/g;
+const STRINGS = /"[^"]*"|'[^']*'|\[[^\]]*\]/g;
 
 const getExpressions = (template: string) =>
   [...template.matchAll(EXPRESSION)].map((match) => match[1].trim());

@@ -100,7 +100,7 @@ const SetupGuide = ({
         </Button>
       }
     >
-      <ul className="p-1">
+      <ul className="max-h-64 overflow-y-auto p-1">
         {tasks.map(({ nodeId, type, label, action }) => (
           <li key={nodeId}>
             <button

@@ -16,7 +16,11 @@ import { WORKFLOW_NOT_FOUND, writeWorkflowGraph } from "./save-graph";
 
 type Owner = Parameters<typeof hasActivePlan>[0];
 
-type NewWorkflow = { name: string; nodes: NodesInput; edges: EdgesInput };
+export type NewWorkflow = {
+  name: string;
+  nodes: NodesInput;
+  edges: EdgesInput;
+};
 
 export const createWorkflow = async (
   user: Owner,
@@ -89,9 +93,9 @@ const findCredentials = (
     where: {
       userId,
       type: {
-        in: nodes.flatMap(({ type }) =>
+        in: nodes.flatMap(({ type, data }) =>
           type && isCredentialNodeType(type)
-            ? [getCredentialTypeForNode(type)]
+            ? [getCredentialTypeForNode(type, data)]
             : [],
         ),
       },
@@ -99,23 +103,31 @@ const findCredentials = (
     select: { id: true, type: true },
   });
 
+export const attachOnlyCredentials = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  nodes: NodesInput,
+): Promise<NodesInput> => {
+  const credentials = await findCredentials(tx, userId, nodes);
+
+  return nodes.map((node) => {
+    if (!node.type || !isCredentialNodeType(node.type)) return node;
+    const type = getCredentialTypeForNode(node.type, node.data);
+    const matches = credentials.filter((entry) => entry.type === type);
+    return matches.length === 1
+      ? { ...node, data: { ...node.data, credentialId: matches[0].id } }
+      : node;
+  });
+};
+
 export const prepareTemplate =
   (userId: string, template: WorkflowTemplate) =>
   async (tx: Prisma.TransactionClient): Promise<NewWorkflow> => {
     const { nodes, edges } = buildTemplateGraph(template, createId);
-    const credentials = await findCredentials(tx, userId, nodes);
-
     return {
       name: template.name,
       edges,
-      nodes: nodes.map((node) => {
-        if (!isCredentialNodeType(node.type)) return node;
-        const type = getCredentialTypeForNode(node.type);
-        const matches = credentials.filter((entry) => entry.type === type);
-        return matches.length === 1
-          ? { ...node, data: { ...node.data, credentialId: matches[0].id } }
-          : node;
-      }),
+      nodes: await attachOnlyCredentials(tx, userId, nodes),
     };
   };
 
@@ -166,7 +178,7 @@ export const prepareCopy =
         const isUsable =
           isCredentialNodeType(node.type) &&
           credentials.has(
-            `${getCredentialTypeForNode(node.type)}:${credentialId}`,
+            `${getCredentialTypeForNode(node.type, data)}:${credentialId}`,
           );
         return isUsable ? node : { ...node, data };
       }),

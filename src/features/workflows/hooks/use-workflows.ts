@@ -6,6 +6,7 @@ import {
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { getLiveData, withoutLiveData } from "@/features/editor/lib/live-data";
+import { useRefreshPausedSchedules } from "@/features/triggers/hooks/use-paused-schedules";
 import { useTRPC } from "@/trpc/client";
 
 export const useSuspenseWorkflow = (id: string) => {
@@ -51,12 +52,14 @@ export const useDuplicateWorkflow = () => {
 
 export const useRemoveWorkflow = () => {
   const trpc = useTRPC();
+  const refreshPausedSchedules = useRefreshPausedSchedules();
   const queryClient = useQueryClient();
 
   return useMutation(
     trpc.workflows.remove.mutationOptions({
       onSuccess: (data) => {
         toast.success(`"${data.name}" deleted`);
+        refreshPausedSchedules();
         queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
         queryClient.invalidateQueries(trpc.executions.pathFilter());
         queryClient.removeQueries(
@@ -121,6 +124,7 @@ export const usePatchCachedNode = (workflowId: string) => {
 
 export const useUpdateWorkflow = () => {
   const queryClient = useQueryClient();
+  const refreshPausedSchedules = useRefreshPausedSchedules();
   const trpc = useTRPC();
 
   return useMutation(
@@ -154,6 +158,7 @@ export const useUpdateWorkflow = () => {
             },
         );
         queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
+        refreshPausedSchedules();
       },
     }),
   );

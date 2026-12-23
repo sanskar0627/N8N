@@ -227,3 +227,28 @@ test("prints numbers next to each other instead of adding them up", () => {
     assert.equal(resolveTemplate(template, context), expected, template);
   }
 });
+
+test("list positions work with and without square brackets", () => {
+  const context = {
+    a: { list: ["first", ["deep"]], "b c": ["odd"], n: { 2024: "year" } },
+    rows: [["x"]],
+  };
+  for (const [template, expected] of [
+    ["{{a.list.0}}", "first"],
+    ["{{a.list.[0]}}", "first"],
+    ["{{{a.list.0}}}", "first"],
+    ["{{ a.list.1.0 }}", "deep"],
+    ["{{json a.list.0}}", '"first"'],
+    ["{{a.[b c].0}}", "odd"],
+    ["{{a.n.2024}}", "year"],
+    ['{{lookup a.list 0}} v1.0 {{lookup a.n "2024"}}', "first v1.0 year"],
+    ["{{#each rows}}{{this.0}}{{../a.list.0}}{{/each}}", "xfirst"],
+    ["{{#if a.list.0}}yes{{/if}}", "yes"],
+    ['{"a":{"b":{{json a.list.0}}}}', '{"a":{"b":"first" }}'],
+  ]) {
+    assert.equal(resolveTemplate(template, context), expected, template);
+  }
+  assert.deepEqual(extractTemplateVariables({ content: "{{a.list.0}}" }), [
+    "a.list.0",
+  ]);
+});

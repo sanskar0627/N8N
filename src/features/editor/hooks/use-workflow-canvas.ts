@@ -40,7 +40,6 @@ import {
 import { getLiveData, withoutLiveData } from "@/features/editor/lib/live-data";
 import {
   getNodeDefinition,
-  getNodeLabel,
   isTriggerType,
   suggestVariableName,
 } from "@/features/editor/lib/node-catalog";
@@ -51,6 +50,11 @@ import {
   planTrigger,
 } from "@/features/editor/lib/placement";
 import { serializeWorkflowCanvas } from "@/features/editor/lib/serialize-canvas";
+import {
+  getStepCopyName,
+  getStepLabel,
+  toStepNameData,
+} from "@/features/editor/lib/step-name";
 import { renameVariableInData } from "@/features/editor/lib/variables";
 import { type Branch, getBranch } from "@/features/executions/lib/branches";
 import { getTriggerVariableName } from "@/features/executions/lib/variable-name";
@@ -409,6 +413,7 @@ export const useWorkflowCanvas = (
       const copyId = createId();
       const data = structuredClone(original.data);
       delete data[STORED_SECRET_FLAG];
+      Object.assign(data, toStepNameData(getStepCopyName(original)));
       if (typeof data.variableName === "string" && data.variableName) {
         data.variableName = suggestVariableName(
           data.variableName,
@@ -506,7 +511,7 @@ export const useWorkflowCanvas = (
         if (isRenamed && downstream.has(candidate.id)) {
           const data = renameVariableInData(candidate.data, from, to);
           if (data) {
-            followed.push(getNodeLabel(candidate.type));
+            followed.push(getStepLabel(candidate));
             return { ...candidate, data };
           }
         }
@@ -525,6 +530,11 @@ export const useWorkflowCanvas = (
       }
     },
     [commit],
+  );
+
+  const renameStep = useCallback(
+    (id: string, name: string) => updateNodeData(id, toStepNameData(name)),
+    [updateNodeData],
   );
 
   const patchSavedNode = useCallback(
@@ -568,6 +578,7 @@ export const useWorkflowCanvas = (
       redo,
       remove,
       removeSelection,
+      renameStep,
       save,
       undo,
       updateNodeData,
@@ -583,6 +594,7 @@ export const useWorkflowCanvas = (
       redo,
       remove,
       removeSelection,
+      renameStep,
       save,
       undo,
       updateNodeData,

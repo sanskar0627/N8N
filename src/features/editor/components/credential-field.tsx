@@ -74,15 +74,12 @@ export const CredentialField = ({
   }, [form, isUnknown]);
 
   useEffect(() => {
-    if (
-      !hasStoredSecret &&
-      !wasRemoved &&
-      !isUnknown &&
-      firstId &&
-      !form.getValues("credentialId")
-    ) {
+    if (hasStoredSecret || wasRemoved || isUnknown || !firstId) return;
+    const timer = setTimeout(() => {
+      if (form.getValues("credentialId")) return;
       form.resetField("credentialId", { defaultValue: firstId });
-    }
+    });
+    return () => clearTimeout(timer);
   }, [firstId, form, hasStoredSecret, isUnknown, wasRemoved]);
 
   const isEmpty = query.isSuccess && options.length === 0;

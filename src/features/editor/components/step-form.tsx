@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { useEditor } from "@/features/editor/context";
 import { getNodeDefinition } from "@/features/editor/lib/node-catalog";
+import { toStepNameData } from "@/features/editor/lib/step-name";
 import { NodeDialog, NodeDialogBody, NodeDialogFooter } from "./node-dialog";
+import { STEP_FORM_ID, useStepNameField } from "./step-name-field";
 
 interface StepFormProps<T extends FieldValues> {
   form: UseFormReturn<T>;
@@ -30,8 +32,13 @@ export const StepForm = <T extends FieldValues>({
   const { updateNodeData, saveWithFeedback } = useEditor();
   const definition = getNodeDefinition(nodeType);
 
+  const stepName = useStepNameField();
+
   const apply = (values: T) => {
-    updateNodeData(nodeId, toNodeData(values));
+    updateNodeData(nodeId, {
+      ...toNodeData(values),
+      ...(stepName ? toStepNameData(stepName.value) : {}),
+    });
     onClose();
   };
 
@@ -40,12 +47,13 @@ export const StepForm = <T extends FieldValues>({
       icon={definition?.icon ?? "globe"}
       title={definition?.label ?? "Step"}
       description={description}
-      isDirty={form.formState.isDirty}
+      isDirty={form.formState.isDirty || stepName?.isDirty}
       onClose={onClose}
     >
       {(requestClose) => (
         <Form {...form}>
           <form
+            id={STEP_FORM_ID}
             noValidate
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={form.handleSubmit(apply)}
