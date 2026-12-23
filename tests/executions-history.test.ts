@@ -82,3 +82,33 @@ test("ignores prototype pollution keys while redacting output", () => {
   assert.equal(output.safe, true);
   assert.equal(Object.hasOwn(output, "constructor"), false);
 });
+
+test("redacts credentials inside text but keeps harmless values", () => {
+  assert.deepEqual(
+    redactExecutionOutput({
+      log: "used Bearer abcdef123456 and https://hooks.slack.com/services/T/B/x ok",
+      nextPageToken: "page-2",
+      hasPassword: true,
+      set_cookie: "sid=1",
+      prompt_tokens: 12,
+      stripe: { raw: { client_secret: "pi_1_secret_2", amount: 5 } },
+    }),
+    {
+      log: "used [redacted] and [redacted] ok",
+      nextPageToken: "page-2",
+      hasPassword: true,
+      set_cookie: "[redacted]",
+      prompt_tokens: 12,
+      stripe: { raw: { client_secret: "[redacted]", amount: 5 } },
+    },
+  );
+});
+
+test("formats rounding edges and long runs", () => {
+  const after = (milliseconds: number) =>
+    formatExecutionDuration(new Date(0), new Date(milliseconds));
+  assert.equal(after(59_600), "1m 0s");
+  assert.equal(after(119_700), "2m 0s");
+  assert.equal(after(11_114_000), "3h 5m");
+  assert.equal(after(9_960), "10s");
+});

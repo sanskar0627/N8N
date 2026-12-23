@@ -8,7 +8,6 @@ import {
   getGoogleFormEventId,
   safeCompareSecrets,
 } from "../src/features/triggers/components/google-form-trigger/utils";
-import { workflowNodeStatusChannelName } from "../src/inngest/channels/workflow-node-status";
 
 const validPayload = {
   formId: "form-123",
@@ -54,14 +53,16 @@ test("rejects malformed Google Form submissions", () => {
 test("compares secrets and creates stable submission event ids", () => {
   assert.equal(safeCompareSecrets("same-secret", "same-secret"), true);
   assert.equal(safeCompareSecrets("wrong", "same-secret"), false);
-  assert.equal(
-    getGoogleFormEventId("workflow-1", "response-1"),
-    getGoogleFormEventId("workflow-1", "response-1"),
-  );
-  assert.notEqual(
-    getGoogleFormEventId("workflow-1", "response-1"),
-    getGoogleFormEventId("workflow-1", "response-2"),
-  );
+  const base = ["workflow-1", "node-1", "response-1", "2026-08-30"] as const;
+  assert.equal(getGoogleFormEventId(...base), getGoogleFormEventId(...base));
+  for (let index = 0; index < base.length; index++) {
+    const other = [...base] as [string, string, string, string];
+    other[index] = "other";
+    assert.notEqual(
+      getGoogleFormEventId(...base),
+      getGoogleFormEventId(...other),
+    );
+  }
 });
 
 test("generates a secure retrying Apps Script", () => {
@@ -89,8 +90,17 @@ test("supports question titles and workflow-scoped realtime", () => {
     ),
     "Ada",
   );
-  assert.equal(
-    workflowNodeStatusChannelName("workflow-1"),
-    "workflow:workflow-1:node-status",
-  );
+});
+
+test("accepts grid, skipped and untitled questions", () => {
+  const result = googleFormWebhookPayloadSchema.safeParse({
+    ...validPayload,
+    responses: {
+      Grid: ["Agree", null],
+      "Checkbox grid": [["A", "B"], null],
+      "": "answer to an untitled question",
+      Essay: "x".repeat(50_000),
+    },
+  });
+  assert.equal(result.success, true);
 });

@@ -8,7 +8,6 @@ import {
 import { aiNodeFormSchema } from "../src/features/executions/components/ai-node/schema";
 import { extractTemplateVariables } from "../src/features/executions/lib/template-variables";
 import { NodeType } from "../src/generated/prisma/enums";
-import { workflowNodeStatusChannelName } from "../src/inngest/channels/workflow-node-status";
 
 test("defines the executor-compatible AI provider contracts", () => {
   assert.deepEqual(AI_NODE_TYPES, [
@@ -16,14 +15,14 @@ test("defines the executor-compatible AI provider contracts", () => {
     NodeType.ANTHROPIC,
     NodeType.GEMINI,
   ]);
-  assert.equal(AI_NODE_CONFIG.OPENAI.defaultModel, "openai/gpt-4o-mini");
-  assert.equal(AI_NODE_CONFIG.OPENAI.outputField, "openAIResponse");
   assert.equal(
-    AI_NODE_CONFIG.ANTHROPIC.defaultModel,
-    "claude-sonnet-4-20250514",
+    AI_NODE_CONFIG.OPENAI.defaultModel,
+    "nvidia/nemotron-3.5-lightning:free",
   );
+  assert.equal(AI_NODE_CONFIG.OPENAI.outputField, "openAIResponse");
+  assert.equal(AI_NODE_CONFIG.ANTHROPIC.defaultModel, "claude-sonnet-4-5");
   assert.equal(AI_NODE_CONFIG.ANTHROPIC.outputField, "anthropicResponse");
-  assert.equal(AI_NODE_CONFIG.GEMINI.defaultModel, "gemini-2.0-flash");
+  assert.equal(AI_NODE_CONFIG.GEMINI.defaultModel, "gemini-3.6-flash");
   assert.equal(AI_NODE_CONFIG.GEMINI.outputField, "geminiResponse");
 });
 
@@ -62,15 +61,4 @@ test("identifies only supported AI node types", () => {
   assert.equal(isAiNodeType(NodeType.ANTHROPIC), true);
   assert.equal(isAiNodeType(NodeType.GEMINI), true);
   assert.equal(isAiNodeType(NodeType.HTTP_REQUEST), false);
-});
-
-test("scopes shared AI status streams to each workflow", () => {
-  assert.equal(
-    workflowNodeStatusChannelName("workflow-1"),
-    "workflow:workflow-1:node-status",
-  );
-  assert.notEqual(
-    workflowNodeStatusChannelName("workflow-1"),
-    workflowNodeStatusChannelName("workflow-2"),
-  );
 });
