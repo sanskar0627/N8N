@@ -1,26 +1,31 @@
 "use client";
 
 import {
-  addEdge,
   Background,
   type Connection,
+  ControlButton,
   Controls,
+  type Edge,
+  type EdgeTypes,
+  type FinalConnectionState,
+  MarkerType,
   MiniMap,
+  type Node,
   Panel,
   ReactFlow,
-  useEdgesState,
-  useNodesState,
-  useReactFlow,
+  type ReactFlowInstance,
 } from "@xyflow/react";
-import { useAtom } from "jotai";
-import { useCallback, useEffect, useMemo, useState } from "react";
-
+import { PlusIcon, Redo2Icon, Undo2Icon } from "lucide-react";
+import { type ReactNode, type RefObject, useCallback } from "react";
+import { toast } from "sonner";
 import { ErrorView, LoadingView } from "@/components/entity-components";
+import { Button } from "@/components/ui/button";
 import { nodeComponents } from "@/config/node-components";
-import { editorAtom } from "@/features/editor/store/atoms";
-import { useSuspenseWorkflow } from "@/features/workflows/hooks/use-workflows";
-import { AddNodeButton } from "./add-node-button";
-import { ExecuteWorkflowButton } from "./execute-workflow-button";
+import { useEditor } from "@/features/editor/context";
+import type { useWorkflowCanvas } from "@/features/editor/hooks/use-workflow-canvas";
+import { getConnectionProblem } from "@/features/editor/lib/graph";
+import { GRID } from "@/features/editor/lib/placement";
+import { StepEdge } from "./step-edge";
 
 import "@xyflow/react/dist/style.css";
 
@@ -32,69 +37,150 @@ export const EditorError = () => {
   return <ErrorView message="Error loading editor" />;
 };
 
-const snapGrid: [number, number] = [20, 20];
+const snapGrid: [number, number] = [GRID, GRID];
+const edgeTypes = { default: StepEdge } satisfies EdgeTypes;
+const defaultEdgeOptions = {
+  markerEnd: { type: MarkerType.ArrowClosed, color: "#94a3b8" },
+};
+const fitViewOptions = { maxZoom: 1.2, padding: 0.3 };
+const initialFitViewOptions = { ...fitViewOptions, minZoom: 0.6 };
 
-function SyncEditorInstance() {
-  const instance = useReactFlow();
-  const [, setEditor] = useAtom(editorAtom);
+type CanvasProps = Pick<
+  ReturnType<typeof useWorkflowCanvas>,
+  | "nodes"
+  | "edges"
+  | "canUndo"
+  | "canRedo"
+  | "onNodesChange"
+  | "onEdgesChange"
+  | "onDragStart"
+  | "onDragStop"
+> & {
+  flowRef: RefObject<ReactFlowInstance<Node, Edge> | null>;
+  children?: ReactNode;
+};
 
-  useEffect(() => {
-    setEditor(instance);
-    return () => setEditor(null);
-  }, [instance, setEditor]);
+export const EditorCanvas = ({
+  nodes,
+  edges,
+  canUndo,
+  canRedo,
+  onNodesChange,
+  onEdgesChange,
+  onDragStart,
+  onDragStop,
+  flowRef,
+  children,
+}: CanvasProps) => {
+  const { connect, getCanvas, openPicker, undo, redo } = useEditor();
 
-  return null;
-}
-
-export const Editor = ({ workflowId }: { workflowId: string }) => {
-  const { data: workflow } = useSuspenseWorkflow(workflowId);
-
-  const [nodes, setNodes, onNodesChange] = useNodesState(workflow.nodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(workflow.edges);
-  const [loadedWorkflowId, setLoadedWorkflowId] = useState(workflowId);
-
-  if (loadedWorkflowId !== workflowId) {
-    setLoadedWorkflowId(workflowId);
-    setNodes(workflow.nodes);
-    setEdges(workflow.edges);
-  }
-
-  const onConnect = useCallback(
-    (connection: Connection) => setEdges((eds) => addEdge(connection, eds)),
-    [setEdges],
+  const isValidConnection = useCallback(
+    (connection: Edge | Connection) => {
+      const canvas = getCanvas();
+      return !getConnectionProblem(connection, canvas.nodes, canvas.edges);
+    },
+    [getCanvas],
   );
 
-  const hasManualTrigger = useMemo(
-    () => nodes.some((node) => node.type === "MANUAL_TRIGGER"),
-    [nodes],
+  const handleConnectEnd = useCallback(
+    (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
+      if (state.isValid || !state.fromNode || !state.fromHandle) return;
+      const isFromSource = state.fromHandle.type === "source";
+
+      if (state.toNode) {
+        const canvas = getCanvas();
+        const problem = getConnectionProblem(
+          isFromSource
+            ? { source: state.fromNode.id, target: state.toNode.id }
+            : { source: state.toNode.id, target: state.fromNode.id },
+          canvas.nodes,
+          canvas.edges,
+        );
+        if (problem) toast.error(problem, { id: "connection-problem" });
+        return;
+      }
+      const flow = flowRef.current;
+      if (isFromSource && flow) {
+        const pointer =
+          "changedTouches" in event ? event.changedTouches[0] : event;
+        const { x, y } = flow.screenToFlowPosition({
+          x: pointer.clientX,
+          y: pointer.clientY,
+        });
+        openPicker({
+          sourceId: state.fromNode.id,
+          position: { x, y: y - 30 },
+        });
+      }
+    },
+    [flowRef, getCanvas, openPicker],
   );
 
   return (
     <div className="size-full">
       <ReactFlow
-        key={workflowId}
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
+        onConnect={connect}
+        onConnectEnd={handleConnectEnd}
+        isValidConnection={isValidConnection}
+        onNodeDragStart={onDragStart}
+        onNodeDragStop={onDragStop}
+        onSelectionDragStart={onDragStart}
+        onSelectionDragStop={onDragStop}
+        onInit={(instance) => {
+          flowRef.current = instance;
+        }}
         nodeTypes={nodeComponents}
+        edgeTypes={edgeTypes}
+        defaultEdgeOptions={defaultEdgeOptions}
+        deleteKeyCode={null}
+        zoomOnDoubleClick={false}
+        minZoom={0.25}
         snapToGrid
         snapGrid={snapGrid}
         fitView
+        fitViewOptions={initialFitViewOptions}
       >
-        <SyncEditorInstance />
         <Background gap={22} size={1.4} color="#c8cdd6" />
-        <Controls />
-        <MiniMap />
+        <Controls fitViewOptions={fitViewOptions} showInteractive={false}>
+          <ControlButton
+            onClick={undo}
+            disabled={!canUndo}
+            aria-label="Undo"
+            title="Undo (Ctrl/Cmd+Z)"
+          >
+            <Undo2Icon className="fill-none! in-disabled:opacity-35" />
+          </ControlButton>
+          <ControlButton
+            onClick={redo}
+            disabled={!canRedo}
+            aria-label="Redo"
+            title="Redo (Ctrl/Cmd+Shift+Z)"
+          >
+            <Redo2Icon className="fill-none! in-disabled:opacity-35" />
+          </ControlButton>
+        </Controls>
+        <MiniMap
+          pannable
+          zoomable
+          ariaLabel="Overview of the workflow"
+          className="hidden! md:block!"
+        />
         <Panel position="top-right">
-          <AddNodeButton />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => openPicker()}
+            className="bg-background pointer-coarse:h-10"
+          >
+            <PlusIcon aria-hidden />
+            Add step
+          </Button>
         </Panel>
-        {hasManualTrigger && (
-          <Panel position="bottom-center">
-            <ExecuteWorkflowButton workflowId={workflowId} />
-          </Panel>
-        )}
+        {children}
       </ReactFlow>
     </div>
   );

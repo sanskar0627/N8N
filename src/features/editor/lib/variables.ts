@@ -1,0 +1,144 @@
+import type { Edge, Node } from "@xyflow/react";
+import { getUpstreamIds } from "./graph";
+import { getNodeDefinition, isTriggerType } from "./node-catalog";
+import { getTemplateRoots, renameTemplateVariable } from "./template-checks";
+
+export type VariableOption = { token: string; description: string };
+
+export type VariableGroup = {
+  nodeId: string;
+  label: string;
+  icon: string;
+  variables: VariableOption[];
+};
+
+type VariableNode = Pick<Node, "id" | "type" | "position" | "data">;
+
+const getVariableName = (node: Pick<Node, "data">) => {
+  const name = node.data?.variableName;
+  return typeof name === "string" ? name : "";
+};
+
+export const getUpstreamVariables = (
+  nodeId: string,
+  nodes: readonly VariableNode[],
+  edges: readonly Pick<Edge, "source" | "target">[],
+): VariableGroup[] => {
+  return [...getUpstreamIds(nodeId, edges)].flatMap((id) => {
+    const node = nodes.find((candidate) => candidate.id === id);
+    const definition = getNodeDefinition(node?.type);
+    if (!node || !definition) return [];
+
+    const variableName = getVariableName(node);
+    const isTrigger = isTriggerType(node.type);
+    if (!isTrigger && !variableName) return [];
+
+    const variables = definition.outputs.map((output) => {
+      const path = isTrigger ? output.path : `${variableName}.${output.path}`;
+      const expression = [
+        output.helper,
+        path,
+        output.argument ? `"${output.argument}"` : undefined,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return { token: `{{${expression}}}`, description: output.description };
+    });
+    if (variables.length === 0) return [];
+
+    return [
+      {
+        nodeId: id,
+        label: definition.label,
+        icon: definition.icon,
+        variables,
+      },
+    ];
+  });
+};
+
+const collectStrings = (value: unknown): string[] => {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(collectStrings);
+  if (value && typeof value === "object") {
+    return Object.values(value).flatMap(collectStrings);
+  }
+  return [];
+};
+
+const TEMPLATE_FIELDS = [
+  "endpoint",
+  "headers",
+  "body",
+  "systemPrompt",
+  "userPrompt",
+  "content",
+  "username",
+];
+
+const getAvailableRoots = (groups: readonly VariableGroup[]) =>
+  new Set(
+    groups.flatMap((group) =>
+      group.variables.flatMap((variable) => getTemplateRoots(variable.token)),
+    ),
+  );
+
+export const getUnknownVariables = (
+  text: string,
+  groups: readonly VariableGroup[],
+) => {
+  const available = getAvailableRoots(groups);
+  return getTemplateRoots(text).filter((root) => !available.has(root));
+};
+
+export const getNodeUnknownVariables = (
+  node: VariableNode,
+  nodes: readonly VariableNode[],
+  edges: readonly Pick<Edge, "source" | "target">[],
+) => {
+  const templates = TEMPLATE_FIELDS.flatMap((field) =>
+    collectStrings(node.data?.[field]),
+  ).filter((value) => value.includes("{{"));
+  if (templates.length === 0) return [];
+
+  return getUnknownVariables(
+    templates.join("\n"),
+    getUpstreamVariables(node.id, nodes, edges),
+  );
+};
+
+const renameIn = (value: unknown, from: string, to: string): unknown => {
+  if (typeof value === "string") {
+    return renameTemplateVariable(value, from, to);
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => renameIn(entry, from, to));
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        renameIn(entry, from, to),
+      ]),
+    );
+  }
+  return value;
+};
+
+export const renameVariableInData = (
+  data: Record<string, unknown>,
+  from: string,
+  to: string,
+): Record<string, unknown> | null => {
+  let changed = false;
+  const next = { ...data };
+  for (const field of TEMPLATE_FIELDS) {
+    if (data[field] === undefined) continue;
+    const renamed = renameIn(data[field], from, to);
+    if (JSON.stringify(renamed) !== JSON.stringify(data[field])) {
+      next[field] = renamed;
+      changed = true;
+    }
+  }
+  return changed ? next : null;
+};

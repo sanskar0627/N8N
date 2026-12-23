@@ -1,9 +1,8 @@
 "use client";
 
-import { useAtomValue } from "jotai";
-import { SaveIcon } from "lucide-react";
+import { HistoryIcon, Loader2Icon, SaveIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, memo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Breadcrumb,
@@ -15,146 +14,140 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { serializeWorkflowCanvas } from "@/features/editor/lib/serialize-canvas";
-import { editorAtom } from "@/features/editor/store/atoms";
 import {
   useSuspenseWorkflow,
-  useUpdateWorkflow,
   useUpdateWorkflowName,
 } from "@/features/workflows/hooks/use-workflows";
 
-export const EditorSaveButton = ({ workflowId }: { workflowId: string }) => {
-  const editor = useAtomValue(editorAtom);
-  const updateWorkflow = useUpdateWorkflow();
-
-  const handleSave = () => {
-    if (!editor) return;
-
-    const { nodes, edges } = serializeWorkflowCanvas(
-      editor.getNodes(),
-      editor.getEdges(),
-    );
-    if (nodes.length === 0) {
-      toast.error("Canvas has no nodes to save");
-      return;
-    }
-
-    updateWorkflow.mutate({ id: workflowId, nodes, edges });
-  };
-
-  return (
-    <div className="ml-auto">
-      <Button
-        size="sm"
-        onClick={handleSave}
-        disabled={updateWorkflow.isPending || !editor}
-      >
-        <SaveIcon className="size-4" />
-        Save
-      </Button>
-    </div>
-  );
-};
+const MAX_NAME_LENGTH = 100;
 
 export const EditorNameInput = ({ workflowId }: { workflowId: string }) => {
   const { data: workflow } = useSuspenseWorkflow(workflowId);
-  const updateWorkflow = useUpdateWorkflowName();
+  const updateName = useUpdateWorkflowName();
+  const [draft, setDraft] = useState<string | null>(null);
+  const isDone = useRef(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [name, setName] = useState(workflow.name);
+  const startEditing = () => {
+    isDone.current = false;
+    setDraft(workflow.name);
+  };
 
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (workflow.name) {
-      setName(workflow.name);
-    }
-  }, [workflow.name]);
-
-  useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [isEditing]);
-
-  const handleSave = async () => {
-    if (name === workflow.name) {
-      setIsEditing(false);
+  const finish = (shouldSave: boolean) => {
+    if (isDone.current) return;
+    isDone.current = true;
+    const name = (draft ?? "").trim();
+    setDraft(null);
+    if (!shouldSave || name === workflow.name) return;
+    if (!name) {
+      toast.error("A workflow needs a name");
       return;
     }
-
-    try {
-      await updateWorkflow.mutateAsync({
-        id: workflowId,
-        name,
-      });
-    } catch {
-      setName(workflow.name);
-    } finally {
-      setIsEditing(false);
-    }
+    updateName.mutate({ id: workflowId, name });
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      handleSave();
-    } else if (e.key === "Escape") {
-      setName(workflow.name);
-      setIsEditing(false);
-    }
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    event.preventDefault();
+    finish(event.key === "Enter");
+    requestAnimationFrame(() => buttonRef.current?.focus());
   };
 
-  if (isEditing) {
+  if (draft !== null) {
     return (
       <Input
-        disabled={updateWorkflow.isPending}
-        ref={inputRef}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={handleSave}
+        autoFocus
+        aria-label="Workflow name"
+        maxLength={MAX_NAME_LENGTH}
+        value={draft}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => finish(true)}
         onKeyDown={handleKeyDown}
-        className="h-7 w-auto min-w-[100px] px-2"
+        className="h-8 w-full max-w-72 min-w-0 px-2 text-base sm:text-sm"
       />
     );
   }
 
+  const name = updateName.isPending ? updateName.variables.name : workflow.name;
+
   return (
-    <BreadcrumbItem
-      className="cursor-pointer hover:text-foreground transition-colors"
-      onClick={() => setIsEditing(true)}
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={startEditing}
+      title="Rename workflow"
+      className="min-w-0 truncate rounded-sm px-1 py-1 text-foreground outline-none transition-colors duration-150 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      {workflow.name}
-    </BreadcrumbItem>
+      {name}
+    </button>
   );
 };
 
-export const EditorBreadcrumbs = ({ workflowId }: { workflowId: string }) => {
+const SaveStatus = ({
+  isDirty,
+  isSaving,
+}: {
+  isDirty: boolean;
+  isSaving: boolean;
+}) => {
+  const label = isSaving ? "Saving..." : isDirty ? "Unsaved changes" : "Saved";
   return (
-    <Breadcrumb>
-      <BreadcrumbList>
-        <BreadcrumbItem>
-          <BreadcrumbLink asChild>
-            <Link prefetch href="/workflows">
-              Workflows
-            </Link>
-          </BreadcrumbLink>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator />
-        <EditorNameInput workflowId={workflowId} />
-      </BreadcrumbList>
-    </Breadcrumb>
+    <output className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+      {isDirty && !isSaving && (
+        <span aria-hidden className="size-2 rounded-full bg-amber-500" />
+      )}
+      <span className="max-sm:sr-only">{label}</span>
+    </output>
   );
 };
 
-export const EditorHeader = ({ workflowId }: { workflowId: string }) => {
-  return (
+interface EditorHeaderProps {
+  workflowId: string;
+  isDirty: boolean;
+  isSaving: boolean;
+  onSave: () => void;
+}
+
+export const EditorHeader = memo(
+  ({ workflowId, isDirty, isSaving, onSave }: EditorHeaderProps) => (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3 md:px-4">
       <SidebarTrigger />
-      <div className="flex flex-row items-center justify-between gap-x-4 w-full">
-        <EditorBreadcrumbs workflowId={workflowId} />
-        <EditorSaveButton workflowId={workflowId} />
-      </div>
+      <Breadcrumb className="min-w-0 flex-1">
+        <BreadcrumbList className="flex-nowrap">
+          <BreadcrumbItem className="max-sm:hidden">
+            <BreadcrumbLink asChild>
+              <Link href="/workflows">Workflows</Link>
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator className="max-sm:hidden" />
+          <BreadcrumbItem className="min-w-0 flex-1">
+            <EditorNameInput workflowId={workflowId} />
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+      <SaveStatus isDirty={isDirty} isSaving={isSaving} />
+      <Button size="sm" variant="ghost" asChild>
+        <Link href={`/executions?workflowId=${workflowId}`}>
+          <HistoryIcon aria-hidden className="size-4" />
+          <span className="max-sm:sr-only">Runs</span>
+        </Link>
+      </Button>
+      <Button
+        size="sm"
+        onClick={onSave}
+        disabled={!isDirty || isSaving}
+        title="Save (Ctrl/Cmd+S)"
+      >
+        {isSaving ? (
+          <Loader2Icon aria-hidden className="size-4 animate-spin" />
+        ) : (
+          <SaveIcon aria-hidden className="size-4" />
+        )}
+        Save
+      </Button>
     </header>
-  );
-};
+  ),
+);
+
+EditorHeader.displayName = "EditorHeader";

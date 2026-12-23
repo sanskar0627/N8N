@@ -1,14 +1,16 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ErrorBoundary } from "react-error-boundary";
+import { requireSession } from "@/features/auth/server/session";
 import {
-  Editor,
   EditorError,
   EditorLoading,
 } from "@/features/editor/components/editor";
-import { EditorHeader } from "@/features/editor/components/editor-header";
+import { WorkflowEditor } from "@/features/editor/components/workflow-editor";
 import { prefetchWorkflow } from "@/features/workflows/server/prefetch";
-import { requireAuth } from "@/lib/auth-utils";
 import { HydrateClient } from "@/trpc/server";
+
+export const metadata: Metadata = { title: "Workflow editor" };
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,21 +22,15 @@ interface PageProps {
 }
 
 const Page = async ({ params }: PageProps) => {
-  await requireAuth();
-
   const { workflowId } = await params;
+  await requireSession(`/workflows/${workflowId}`);
   prefetchWorkflow(workflowId);
 
   return (
     <HydrateClient>
       <ErrorBoundary fallback={<EditorError />}>
         <Suspense fallback={<EditorLoading />}>
-          <div className="flex min-h-0 flex-1 flex-col">
-            <EditorHeader workflowId={workflowId} />
-            <main className="min-h-0 flex-1">
-              <Editor workflowId={workflowId} />
-            </main>
-          </div>
+          <WorkflowEditor workflowId={workflowId} />
         </Suspense>
       </ErrorBoundary>
     </HydrateClient>

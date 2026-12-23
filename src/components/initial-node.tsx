@@ -1,29 +1,26 @@
 "use client";
 
-import type { NodeProps } from "@xyflow/react";
 import { PlusIcon } from "lucide-react";
-import { memo, useState } from "react";
-import { PlaceholderNode } from "./react-flow/placeholder-node";
-import { WorkflowNode } from "./workflow-node";
-import { NodeSelector } from "./node-selector";
+import { memo } from "react";
+import { PlaceholderNode } from "@/components/react-flow/placeholder-node";
+import { useEditor } from "@/features/editor/context";
 
-export const InitialNode = memo((props: NodeProps) => {
-  const [selectorOpen, setSelectorOpen] = useState(false);
+export const InitialNode = memo(() => {
+  const { openPicker } = useEditor();
 
   return (
-    <NodeSelector open={selectorOpen} onOpenChange={setSelectorOpen}>
-      <WorkflowNode showToolbar={false}>
-        <PlaceholderNode
-          {...props}
-          onClick={() => setSelectorOpen(true)}
-        >
-          <div className="cursor-pointer flex items-center justify-center">
-            <PlusIcon className="size-4" />
-          </div>
-        </PlaceholderNode>
-      </WorkflowNode>
-    </NodeSelector>
-  )
+    <PlaceholderNode onClick={() => openPicker()}>
+      <PlusIcon aria-hidden className="size-6" />
+      <span className="absolute top-full left-1/2 mt-2 w-48 -translate-x-1/2 text-center">
+        <span className="block text-sm font-medium text-foreground">
+          Add a trigger
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          Choose what starts this workflow
+        </span>
+      </span>
+    </PlaceholderNode>
+  );
 });
 
 InitialNode.displayName = "InitialNode";

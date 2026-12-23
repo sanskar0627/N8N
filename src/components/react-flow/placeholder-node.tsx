@@ -1,48 +1,17 @@
-"use client";
+import type { ComponentProps } from "react";
+import { cn } from "@/lib/utils";
 
-import { forwardRef, type ReactNode } from "react";
-import {
-  useReactFlow,
-  useNodeId,
-  Handle,
-  Position,
-  type NodeProps,
-} from "@xyflow/react";
-
-import { BaseNode } from "./base-node";
-
-export type PlaceholderNodeProps = Partial<NodeProps> & {
-  children?: ReactNode;
-  onClick?: () => void;
-};
-
-export const PlaceholderNode = forwardRef<HTMLDivElement, PlaceholderNodeProps>(
-  ({ children, onClick }, ref) => {
-    const id = useNodeId();
-    const { setNodes, setEdges } = useReactFlow();
-
-    return (
-      <BaseNode
-        ref={ref}
-        className="w-auto h-auto border-dashed border-gray-400 bg-card p-4 text-center text-gray-400 shadow-none cursor-pointer hover:border-gray-500 hover:bg-gray-50"
-        onClick={onClick}
-      >
-        {children}
-        <Handle
-          type="target"
-          style={{ visibility: "hidden" }}
-          position={Position.Top}
-          isConnectable={false}
-        />
-        <Handle
-          type="source"
-          style={{ visibility: "hidden" }}
-          position={Position.Bottom}
-          isConnectable={false}
-        />
-      </BaseNode>
-    );
-  }
+export const PlaceholderNode = ({
+  className,
+  ...props
+}: ComponentProps<"button">) => (
+  <button
+    type="button"
+    className={cn(
+      "nodrag nopan pointer-events-auto relative flex size-20 items-center justify-center rounded-md border-2 border-dashed border-gray-400 bg-card text-gray-500 outline-none transition-colors duration-150",
+      "hover:border-primary hover:text-primary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+      className,
+    )}
+    {...props}
+  />
 );
-
-PlaceholderNode.displayName = "PlaceholderNode";

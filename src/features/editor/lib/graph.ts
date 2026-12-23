@@ -1,0 +1,110 @@
+import type { Connection, Edge, Node } from "@xyflow/react";
+import { NodeType } from "@/generated/prisma/enums";
+import {
+  getNodeLabel,
+  getSetupProblem,
+  isTriggerType,
+  lowerFirst,
+} from "./node-catalog";
+
+export const SOURCE_HANDLE = "source-1";
+export const TARGET_HANDLE = "target-1";
+
+type GraphEdge = Pick<Edge, "source" | "target">;
+type GraphNode = Pick<Node, "id" | "type" | "data">;
+
+export const edgeId = (source: string, target: string) =>
+  `${source}->${target}`;
+
+export const createEdge = (source: string, target: string): Edge => ({
+  id: edgeId(source, target),
+  source,
+  target,
+  sourceHandle: SOURCE_HANDLE,
+  targetHandle: TARGET_HANDLE,
+});
+
+const walk = (
+  startId: string,
+  edges: readonly GraphEdge[],
+  from: "source" | "target",
+) => {
+  const to = from === "source" ? "target" : "source";
+  const seen = new Set<string>();
+  const queue = [startId];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    for (const edge of edges) {
+      if (edge[from] === current && !seen.has(edge[to])) {
+        seen.add(edge[to]);
+        queue.push(edge[to]);
+      }
+    }
+  }
+  return seen;
+};
+
+export const getUpstreamIds = (nodeId: string, edges: readonly GraphEdge[]) =>
+  walk(nodeId, edges, "target");
+
+export const getDownstreamIds = (nodeId: string, edges: readonly GraphEdge[]) =>
+  walk(nodeId, edges, "source");
+
+export const getConnectionProblem = (
+  connection: Pick<Connection, "source" | "target">,
+  nodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+): string | null => {
+  const { source, target } = connection;
+  const sourceNode = nodes.find((node) => node.id === source);
+  const targetNode = nodes.find((node) => node.id === target);
+
+  if (!sourceNode || !targetNode) return "Connect two steps";
+  if (source === target) return "A step can't connect to itself";
+  if (
+    sourceNode.type === NodeType.INITIAL ||
+    targetNode.type === NodeType.INITIAL
+  ) {
+    return "Add a step first";
+  }
+  if (isTriggerType(targetNode.type)) {
+    return "Triggers start a workflow, so nothing can lead into them";
+  }
+  if (edges.some((edge) => edge.source === source && edge.target === target)) {
+    return "These steps are already connected";
+  }
+  if (getDownstreamIds(target, edges).has(source)) {
+    return "This would create a loop";
+  }
+  return null;
+};
+
+export const getRunBlocker = (
+  nodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+): { message: string; nodeId?: string } | null => {
+  const trigger = nodes.find((node) => node.type === NodeType.MANUAL_TRIGGER);
+  if (!trigger) {
+    return { message: "Add a manual trigger to run this workflow yourself" };
+  }
+
+  const reachable = getDownstreamIds(trigger.id, edges);
+  if (reachable.size === 0) {
+    return {
+      message: "Connect the manual trigger to a step first",
+      nodeId: trigger.id,
+    };
+  }
+
+  for (const node of nodes) {
+    if (!reachable.has(node.id)) continue;
+    const problem = getSetupProblem(node.type, node.data);
+    if (problem) {
+      return {
+        message: `${getNodeLabel(node.type)} isn't ready: ${lowerFirst(problem)}`,
+        nodeId: node.id,
+      };
+    }
+  }
+  return null;
+};
