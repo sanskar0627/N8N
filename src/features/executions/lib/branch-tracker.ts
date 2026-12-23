@@ -60,8 +60,10 @@ export const createBranchTracker = (
 
   return {
     isSkipped: (nodeId: string) => skipped.has(nodeId),
-    getSkippedNames: () =>
-      nodes.filter((node) => skipped.has(node.id)).map(getStepName),
+    getSkippedNames: (isVisible: (nodeId: string) => boolean = () => true) =>
+      nodes
+        .filter(({ id }) => skipped.has(id) && isVisible(id))
+        .map(getStepName),
     finish: (
       node: PlanNode,
       context: WorkflowContext,

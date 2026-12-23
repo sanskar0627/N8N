@@ -2,13 +2,13 @@ import {
   type StartedWorkflow,
   type StartWorkflowOptions,
   startWorkflowDirect,
-  type WorkflowGraph,
 } from "@/features/executions/lib/direct-executor";
 import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import {
   claimExecution,
   finishExecution,
 } from "@/features/executions/lib/execution-store";
+import type { WorkflowGraph } from "@/features/executions/lib/load-graph";
 import {
   publishRunFinished,
   publishRunStarted,

@@ -231,6 +231,14 @@ test("every template can be browsed and searched", () => {
     findTemplates(summaries, { search, group: null }).map(({ id }) => id);
   assert.ok(find("telegram website").includes("website-down"));
   assert.deepEqual(find("zzz"), []);
+  assert.ok(find("weather").includes("rain-alert"));
+  assert.ok(find("telegram ai").includes("telegram-chatbot"));
+  assert.ok(!find("telegram ai").includes("website-down"));
+  const ready = summaries.filter(({ needs }) => needs.length === 0);
+  assert.deepEqual(
+    find("works right away"),
+    ready.map(({ id }) => id),
+  );
   assert.ok(
     findTemplates(summaries, { search: "", group: "payments" }).every(
       ({ group }) => group === "payments",

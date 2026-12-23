@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { asRecord } from "@/features/executions/lib/record";
 import { NodeType } from "@/generated/prisma/enums";
 
 const VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -32,6 +33,11 @@ const TRIGGER_VARIABLE_NAMES: Record<string, string> = {
 
 export const getTriggerVariableName = (type: string | null | undefined) =>
   TRIGGER_VARIABLE_NAMES[type ?? ""];
+
+export const getStepVariable = (node: { data?: unknown }): string | null => {
+  const { variableName } = asRecord(node.data);
+  return typeof variableName === "string" && variableName ? variableName : null;
+};
 
 export const findDuplicateVariableNames = (nodes: NodeWithData[]) => {
   const seen = new Set<string>(

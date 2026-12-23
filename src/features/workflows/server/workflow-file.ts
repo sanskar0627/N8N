@@ -84,6 +84,7 @@ const stepDataSchema = z.looseObject({
     .optional(),
   matchCase: z.boolean().optional(),
   keepGoing: z.boolean().optional(),
+  timeoutSeconds: z.number().optional(),
   hidePreview: z.boolean().optional(),
   temperature: z.number().optional(),
   maxOutputTokens: z.number().optional(),

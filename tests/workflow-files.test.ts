@@ -100,6 +100,8 @@ test("a download holds the steps but nothing private", () => {
         data: {
           variableName: "fetch",
           endpoint: "https://a.dev/x?api_key=hidden-query",
+          keepGoing: true,
+          timeoutSeconds: 10,
           headers: [{ key: "Authorization", value: "Bearer hidden-header" }],
         },
       },
@@ -189,6 +191,13 @@ test("downloading what was added gives the same file", () => {
     );
   const text = toFile(once);
   assert.equal(toFile(readWorkflowFile(text)), text);
+
+  const limited = withStep({
+    type: "HTTP_REQUEST",
+    data: { timeoutSeconds: 10, keepGoing: true },
+  });
+  const [step] = read(limited).nodes;
+  assert.deepEqual(step.data, { timeoutSeconds: 10, keepGoing: true });
 });
 
 test("secrets and switches written into a file by hand are dropped", () => {

@@ -54,7 +54,7 @@ const abandonedData = () => ({
 export const reapAbandonedExecutions = async () => {
   const now = Date.now();
   if (now - (globalForRuns.__m9mLastReapAt ?? 0) < REAP_INTERVAL_MS) {
-    return;
+    return 0;
   }
   globalForRuns.__m9mLastReapAt = now;
 
@@ -68,9 +68,21 @@ export const reapAbandonedExecutions = async () => {
       console.warn(`[executions] closed ${closed.length} interrupted run(s)`);
     }
     for (const { id } of closed) announceFailure({ executionId: id });
+    return closed.length;
   } catch (error) {
     console.error("[executions] cleanup failed:", toUserErrorMessage(error));
+    return 0;
   }
+};
+
+export const loadWithoutAbandoned = async <T>(
+  load: () => Promise<T>,
+): Promise<T> => {
+  const [closed, loaded] = await Promise.all([
+    reapAbandonedExecutions(),
+    load(),
+  ]);
+  return closed > 0 ? load() : loaded;
 };
 
 export const claimExecution = async (
@@ -121,6 +133,7 @@ type Outcome = {
   context: WorkflowContext;
   warnings?: string[];
   skipped?: string[];
+  failed?: Record<string, string>;
   error?: unknown;
   failedStep?: string;
   hops?: number;
@@ -128,7 +141,7 @@ type Outcome = {
 
 export const finishExecution = async (
   executionId: string,
-  { context, warnings, skipped, error, failedStep, hops }: Outcome,
+  { context, warnings, skipped, failed, error, failedStep, hops }: Outcome,
 ): Promise<string | undefined> => {
   const message = error === undefined ? undefined : toUserErrorMessage(error);
   const data = {
@@ -149,6 +162,7 @@ export const finishExecution = async (
           context,
           warnings,
           skipped,
+          failed,
         ) as Prisma.InputJsonObject,
       },
     });

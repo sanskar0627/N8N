@@ -1,20 +1,15 @@
 import { initTRPC, TRPCError } from "@trpc/server";
-import { headers } from "next/headers";
 import { cache } from "react";
 import superjson from "superjson";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { publicErrorMessage, toPublicError } from "./errors";
 
-type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
-
 export const createTRPCContext = cache(async () => {
-  let session: Promise<Session> | undefined;
+  let session: ReturnType<typeof getSession> | undefined;
 
   return {
     getSession: () => {
-      session ??= headers().then((requestHeaders) =>
-        auth.api.getSession({ headers: requestHeaders }),
-      );
+      session ??= getSession();
       return session;
     },
   };

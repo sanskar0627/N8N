@@ -1,5 +1,5 @@
 import { PRO_SCHEDULE_LIMIT } from "@/config/constants";
-import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
+import { loadWithoutAbandoned } from "@/features/executions/lib/execution-store";
 import { findPausedSchedules } from "@/features/triggers/server/paused-schedules";
 import { toClientNodeData } from "@/features/workflows/server/graph";
 import { addListDetails } from "@/features/workflows/server/list-workflows";
@@ -139,19 +139,20 @@ export const getHomeOverview = async (
   timeZone: string,
   now = Date.now(),
 ) => {
-  await reapAbandonedExecutions();
   const since = new Date(getWindowStart(now, timeZone));
 
   const [buckets, failedRuns, workflows, schedules, paused, progress, recent] =
-    await Promise.all([
-      findRunBuckets(user.id, since),
-      findFailedRuns(user.id),
-      findSteps(user.id),
-      findActiveSchedules(user.id),
-      findPausedSchedules(user),
-      findProgress(user.id),
-      findRecentWorkflows(user.id),
-    ]);
+    await loadWithoutAbandoned(() =>
+      Promise.all([
+        findRunBuckets(user.id, since),
+        findFailedRuns(user.id),
+        findSteps(user.id),
+        findActiveSchedules(user.id),
+        findPausedSchedules(user),
+        findProgress(user.id),
+        findRecentWorkflows(user.id),
+      ]),
+    );
   const pausedNodeIds = new Set(paused.map(({ nodeId }) => nodeId));
 
   return {

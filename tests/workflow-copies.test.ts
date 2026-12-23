@@ -29,6 +29,7 @@ const SECRETS: Array<[string, string]> = [
   [NodeType.DISCORD, "webhookUrl"],
   [NodeType.TELEGRAM, "botToken"],
   [NodeType.EMAIL, "apiKey"],
+  [NodeType.HTTP_REQUEST, "savedHeaderValue"],
 ];
 
 test("stored secrets reach neither the browser nor a copy", () => {

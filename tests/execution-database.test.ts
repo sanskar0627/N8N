@@ -147,6 +147,7 @@ test(
     assert.equal(row.error, error);
     assert.deepEqual(row.output, {
       form: { name: "Ada", token: "[redacted]" },
+      _failed: { [nodeId("bad")]: error },
     });
     assert.deepEqual(events, [
       { type: "execution", executionId, status: "RUNNING" },
@@ -283,6 +284,46 @@ test("a failure on the chosen path fails the run", options, async () => {
     other: "skipped",
   });
   assert.deepEqual((row.output as { _skipped: string[] })._skipped, ["other"]);
+});
+
+test("four slow steps take as long as one", options, async () => {
+  const keys = ["a", "b", "c", "d"];
+  const workflow = await createWorkflow(
+    [
+      { key: "t", type: "MANUAL_TRIGGER" },
+      ...keys.map((key) => ({
+        key,
+        type: "WAIT",
+        data: { variableName: key, seconds: 1 },
+      })),
+      {
+        key: "bad",
+        type: "SLACK",
+        data: { variableName: "bad" },
+      },
+      check("end", "a", "a"),
+    ],
+    [
+      ...keys.map((key): [string, string] => ["t", key]),
+      ["t", "bad"],
+      ["a", "end"],
+    ],
+  );
+  const startedAt = Date.now();
+  const { row, statuses } = await runAndRead(workflow);
+  assert.ok(Date.now() - startedAt < 2_500);
+  assert.equal(row.status, "FAILED");
+  assert.deepEqual(statuses, {
+    t: "success",
+    a: "success",
+    b: "success",
+    c: "success",
+    d: "success",
+    bad: "error",
+  });
+  const { _failed, ...output } = row.output as Record<string, object>;
+  assert.deepEqual(Object.keys(output).sort(), keys);
+  assert.deepEqual(Object.keys(_failed), [workflow.nodeId("bad")]);
 });
 
 test(

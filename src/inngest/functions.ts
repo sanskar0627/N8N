@@ -1,18 +1,15 @@
 import { NonRetriableError } from "inngest";
-import { describeFailedStep } from "@/features/executions/lib/announce-failure";
-import { createBranchTracker } from "@/features/executions/lib/branch-tracker";
-import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import {
   claimExecution,
   finishExecution,
 } from "@/features/executions/lib/execution-store";
+import { loadWorkflowGraph } from "@/features/executions/lib/load-graph";
 import { runNode } from "@/features/executions/lib/run-node";
+import { describeOutcome, runSteps } from "@/features/executions/lib/run-steps";
 import {
-  publishNodeStatus,
   publishRunFinished,
   publishRunStarted,
 } from "@/features/executions/lib/status-bus";
-import { findStepWarnings } from "@/features/executions/lib/step-warnings";
 import { WorkflowValidationError } from "@/features/executions/lib/workflow-error";
 import { buildExecutionPlan } from "@/features/executions/lib/workflow-plan";
 import type { WorkflowContext } from "@/features/executions/types";
@@ -35,10 +32,7 @@ const findExecution = (eventId: string, executionId?: string) =>
   });
 
 const loadWorkflow = async (workflowId: string) => {
-  const workflow = await prisma.workflow.findUnique({
-    where: { id: workflowId },
-    include: { nodes: true, connection: true },
-  });
+  const workflow = await loadWorkflowGraph(workflowId);
   if (!workflow) {
     throw new NonRetriableError("Workflow not found.");
   }
@@ -100,18 +94,12 @@ export const executeWorkflow = inngest.createFunction(
     }
 
     const plan = await step.run("plan-workflow", async () => {
-      const { nodes, connection } = await loadWorkflow(workflowId);
+      const { nodes, connections } = await loadWorkflow(workflowId);
       try {
-        const planned = buildExecutionPlan(nodes, connection, startNodeId);
+        const planned = buildExecutionPlan(nodes, connections, startNodeId);
         return {
           nodeIds: planned.map((node) => node.id),
-          connections: connection.map(
-            ({ fromNodeId, toNodeId, fromOutput }) => ({
-              fromNodeId,
-              toNodeId,
-              fromOutput,
-            }),
-          ),
+          connections,
         };
       } catch (error) {
         throw error instanceof WorkflowValidationError
@@ -122,49 +110,20 @@ export const executeWorkflow = inngest.createFunction(
 
     const { nodes, userId } = await loadWorkflow(workflowId);
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
-    const plannedNodes = plan.nodeIds.map(
-      (id) => nodeById.get(id) ?? { id, type: "" },
-    );
-    const branches = createBranchTracker(plannedNodes, plan.connections);
-    const warnings: string[] = [];
-    let context: WorkflowContext = { ...initialData };
-
-    const fail = async (nodeId: string, error: unknown) => {
-      await step.run(`fail-execution:${nodeId}`, async () => {
-        publishNodeStatus(workflowId, {
-          executionId,
-          nodeId,
-          status: "error",
-          error: toUserErrorMessage(error),
-        });
-        const message = await finishExecution(executionId, {
-          context,
-          warnings,
-          skipped: branches.getSkippedNames(),
-          error,
-          failedStep: describeFailedStep(nodeById.get(nodeId)),
-          hops,
-        });
-        publishRunFinished(workflowId, executionId, "FAILED", message);
-      });
-    };
-
-    for (const nodeId of plan.nodeIds) {
-      if (branches.isSkipped(nodeId)) continue;
-
-      publishNodeStatus(workflowId, { executionId, nodeId, status: "loading" });
-
-      const node = nodeById.get(nodeId);
-      try {
-        if (!node) {
+    const { failures, ...outcome } = await runSteps({
+      workflowId,
+      executionId,
+      nodes: plan.nodeIds.map((id) => nodeById.get(id) ?? { id, type: "" }),
+      connections: plan.connections,
+      initialData,
+      maxAtOnce: 1,
+      runStep: (node, context) => {
+        if (!nodeById.has(node.id)) {
           throw new NonRetriableError(
             "A step was deleted while the workflow was running.",
           );
         }
-        warnings.push(
-          ...findStepWarnings(node, context, branches.getSkippedNames()),
-        );
-        context = await runNode({
+        return runNode({
           node,
           workflowId,
           userId,
@@ -173,38 +132,26 @@ export const executeWorkflow = inngest.createFunction(
           hops,
           step,
         });
-      } catch (error) {
-        await fail(nodeId, error);
-        return { workflowId, executionId };
-      }
-
-      const { branch, skippedIds } = branches.finish(
-        node ?? { id: nodeId, type: "" },
-        context,
-      );
-      publishNodeStatus(workflowId, {
-        executionId,
-        nodeId,
-        status: "success",
-        ...(branch ? { branch } : {}),
-      });
-      for (const skippedId of skippedIds) {
-        publishNodeStatus(workflowId, {
-          executionId,
-          nodeId: skippedId,
-          status: "skipped",
-        });
-      }
-    }
-
-    await step.run("update-execution", async () => {
-      await finishExecution(executionId, {
-        context,
-        warnings,
-        skipped: branches.getSkippedNames(),
-      });
-      publishRunFinished(workflowId, executionId, "SUCCESS");
+      },
     });
+
+    const [failure] = failures;
+    await step.run(
+      failure ? `fail-execution:${failure.node.id}` : "update-execution",
+      async () => {
+        const message = await finishExecution(executionId, {
+          ...outcome,
+          ...describeOutcome(failures),
+          hops,
+        });
+        publishRunFinished(
+          workflowId,
+          executionId,
+          failure ? "FAILED" : "SUCCESS",
+          message,
+        );
+      },
+    );
 
     return { workflowId, executionId };
   },

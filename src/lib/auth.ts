@@ -1,13 +1,12 @@
 import { checkout, polar, portal } from "@polar-sh/better-auth";
 import { betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
 import { getIP } from "better-auth/api";
 import { FRESH_SESSION_SECONDS } from "@/features/account/lib/sign-in-methods";
 import {
   createAuthGuard,
   PRIVATE_AUTH_PATHS,
 } from "@/features/account/server/auth-guard";
-import prisma from "@/lib/db";
+import { authDatabase } from "@/lib/auth-adapter";
 import { customerStates } from "@/lib/polar-customer";
 import { POLAR_PRO_PRODUCT_ID, polarClient } from "./polar";
 
@@ -62,9 +61,7 @@ export const limitWithoutVisitorIp = (
 const socialProviders = configuredProviders();
 
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, {
-    provider: "postgresql",
-  }),
+  database: authDatabase,
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,

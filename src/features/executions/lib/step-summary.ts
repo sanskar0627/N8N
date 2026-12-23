@@ -29,6 +29,7 @@ export type StepResult = {
   name: string | null;
   status: StepResultStatus;
   hasValue: boolean;
+  error?: string;
 };
 
 export const getMainValue = (type: string | null, value: unknown): unknown => {

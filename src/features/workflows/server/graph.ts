@@ -14,6 +14,10 @@ import {
   resolveAiProvider,
 } from "@/features/executions/components/ai-node/config";
 import {
+  keepSavedHeaderName,
+  SAVED_HEADER_VALUE,
+} from "@/features/executions/components/http-request/saved-header";
+import {
   isWebhookMessageNodeType,
   WEBHOOK_MESSAGE_NODE_TYPES,
 } from "@/features/executions/components/webhook-message/config";
@@ -175,6 +179,7 @@ const SECRET_FIELD: Partial<Record<string, string>> = {
   [NodeType.SHOPIFY_TRIGGER]: "secret",
   [NodeType.TYPEFORM_TRIGGER]: "secret",
   [NodeType.TELEGRAM_TRIGGER]: "secret",
+  [NodeType.HTTP_REQUEST]: SAVED_HEADER_VALUE,
   ...Object.fromEntries(AI_NODE_TYPES.map((type) => [type, "apiKey"])),
   ...Object.fromEntries(
     WEBHOOK_MESSAGE_NODE_TYPES.map((type) => [type, "webhookUrl"]),
@@ -276,6 +281,10 @@ export const mergeStoredNodeData = (
     canUseStoredKey(node.type, data)
   ) {
     data[secretField] = protect(secret);
+  }
+
+  if (node.type === NodeType.HTTP_REQUEST) {
+    keepSavedHeaderName(data, stored?.type === node.type ? previous : null);
   }
 
   if (

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { TRPCError } from "@trpc/server";
 import {
   collectNodeCredentialRefs,
@@ -13,7 +14,7 @@ import {
 } from "@/features/triggers/server/schedule-limit";
 import { releaseTelegramTriggers } from "@/features/triggers/server/telegram-connection";
 import type { Prisma } from "@/generated/prisma/client";
-import type { NodeType } from "@/generated/prisma/enums";
+import type { CredentialType, NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import {
   cleanEdges,
@@ -41,6 +42,85 @@ type StoredTrigger = {
   data: unknown;
 };
 
+type StoredGraph = {
+  nodes: Array<{ id: string; type: string; position: unknown; data: unknown }>;
+  connections: Array<{ id: string } & ConnectionKey>;
+  credentials: Array<{ id: string; type: CredentialType }>;
+  taken: boolean;
+};
+
+type ConnectionKey = {
+  fromNodeId: string;
+  toNodeId: string;
+  fromOutput: string;
+  toInput: string;
+};
+
+const lockAndTouch = async (
+  tx: Prisma.TransactionClient,
+  workflowId: string,
+  userId: string,
+) => {
+  const [workflow] = await tx.workflow.updateManyAndReturn({
+    where: { id: workflowId, userId },
+    data: { updatedAt: new Date() },
+  });
+  if (!workflow) {
+    throw new TRPCError({ code: "NOT_FOUND", message: WORKFLOW_NOT_FOUND });
+  }
+  return workflow;
+};
+
+const readStoredGraph = async (
+  tx: Prisma.TransactionClient,
+  {
+    workflowId,
+    userId,
+    nodeIds,
+    credentialIds,
+  }: {
+    workflowId: string;
+    userId: string;
+    nodeIds: string[];
+    credentialIds: string[];
+  },
+) => {
+  const [stored] = await tx.$queryRaw<StoredGraph[]>`
+    SELECT
+      (
+        SELECT COALESCE(json_agg(json_build_object(
+          'id', "id", 'type', "type", 'position', "position", 'data', "data"
+        )), '[]')
+        FROM "Node" WHERE "workflowId" = ${workflowId}
+      ) AS "nodes",
+      (
+        SELECT COALESCE(json_agg(json_build_object(
+          'id', "id", 'fromNodeId', "fromNodeId", 'toNodeId', "toNodeId",
+          'fromOutput', "fromOutput", 'toInput', "toInput"
+        )), '[]')
+        FROM "Connection" WHERE "workflowId" = ${workflowId}
+      ) AS "connections",
+      (
+        SELECT COALESCE(json_agg(json_build_object('id', "id", 'type', "type")), '[]')
+        FROM "Credential"
+        WHERE "userId" = ${userId} AND "id" = ANY(${credentialIds}::text[])
+      ) AS "credentials",
+      EXISTS (
+        SELECT 1 FROM "Node"
+        WHERE "id" = ANY(${nodeIds}::text[]) AND "workflowId" <> ${workflowId}
+      ) AS "taken"
+  `;
+  return stored;
+};
+
+const getConnectionKey = ({
+  fromNodeId,
+  toNodeId,
+  fromOutput,
+  toInput,
+}: ConnectionKey) =>
+  JSON.stringify([fromNodeId, toNodeId, fromOutput, toInput]);
+
 export const writeWorkflowGraph = async (
   tx: Prisma.TransactionClient,
   { workflowId, userId, nodes, edges, getScheduleLimit }: GraphInput,
@@ -53,28 +133,22 @@ export const writeWorkflowGraph = async (
 
   const connections = cleanEdges(nodes, edges);
   const credentialRefs = collectNodeCredentialRefs(nodes);
-  const nodeIds = nodes.map((node) => node.id);
-
-  await lockWorkflow(tx, workflowId, userId);
-
-  if (credentialRefs.length > 0) {
-    const credentials = await tx.credential.findMany({
-      where: {
-        id: { in: [...new Set(credentialRefs.map((r) => r.credentialId))] },
-        userId,
-      },
-      select: { id: true, type: true },
-    });
-    const invalid = findInvalidNodeCredentialRef(credentialRefs, credentials);
-    if (invalid) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: invalid });
-    }
-  }
-
-  const taken = await tx.node.count({
-    where: { id: { in: nodeIds }, workflowId: { not: workflowId } },
+  const workflow = await lockAndTouch(tx, workflowId, userId);
+  const stored = await readStoredGraph(tx, {
+    workflowId,
+    userId,
+    nodeIds: nodes.map(({ id }) => id),
+    credentialIds: credentialRefs.map(({ credentialId }) => credentialId),
   });
-  if (taken > 0) {
+
+  const invalid = findInvalidNodeCredentialRef(
+    credentialRefs,
+    stored.credentials,
+  );
+  if (invalid) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: invalid });
+  }
+  if (stored.taken) {
     throw new TRPCError({
       code: "CONFLICT",
       message:
@@ -82,15 +156,7 @@ export const writeWorkflowGraph = async (
     });
   }
 
-  const stored = new Map(
-    (
-      await tx.node.findMany({
-        where: { workflowId },
-        select: { id: true, type: true, data: true },
-      })
-    ).map((node) => [node.id, node]),
-  );
-
+  const storedNodes = new Map(stored.nodes.map((node) => [node.id, node]));
   const records = nodes.map((node) => {
     const type = node.type as NodeType;
     return {
@@ -99,32 +165,61 @@ export const writeWorkflowGraph = async (
       name: type,
       type,
       position: { x: node.position.x, y: node.position.y },
-      data: mergeStoredNodeData(
-        { type, data: node.data },
-        stored.get(node.id),
-        persistNodeSecret,
+      data: JSON.parse(
+        JSON.stringify(
+          mergeStoredNodeData(
+            { type, data: node.data },
+            storedNodes.get(node.id),
+            persistNodeSecret,
+          ),
+        ),
       ) as Prisma.InputJsonObject,
     };
   });
-  const created = records.filter((record) => !stored.has(record.id));
-  const updated = records.filter((record) => stored.has(record.id));
-
   const typeById = new Map(records.map(({ id, type }) => [id, type]));
   onRemoved?.(
-    [...stored.values()]
+    stored.nodes
       .filter(({ id, type }) => typeById.get(id) !== type)
-      .map((node) => ({ ...node, workflowId })),
+      .map(({ id, type, data }) => ({ id, type, data, workflowId })),
   );
 
-  await tx.connection.deleteMany({ where: { workflowId } });
-  await tx.node.deleteMany({
-    where: { workflowId, id: { notIn: nodeIds } },
+  const removedIds = stored.nodes.flatMap(({ id }) =>
+    typeById.has(id) ? [] : [id],
+  );
+  const created = records.filter(({ id }) => !storedNodes.has(id));
+  const updated = records.filter(({ id, type, position, data }) => {
+    const before = storedNodes.get(id);
+    return (
+      before &&
+      !isDeepStrictEqual(
+        [before.type, before.position, before.data],
+        [type, position, data],
+      )
+    );
   });
 
+  const wantedKeys = new Set(connections.map(getConnectionKey));
+  const storedKeys = new Set(stored.connections.map(getConnectionKey));
+  const unwantedConnections = stored.connections.filter(
+    (connection) => !wantedKeys.has(getConnectionKey(connection)),
+  );
+  const newConnections = connections.filter(
+    (connection) => !storedKeys.has(getConnectionKey(connection)),
+  );
+
+  if (unwantedConnections.length > 0) {
+    await tx.connection.deleteMany({
+      where: { id: { in: unwantedConnections.map(({ id }) => id) } },
+    });
+  }
+  if (removedIds.length > 0) {
+    await tx.node.deleteMany({
+      where: { workflowId, id: { in: removedIds } },
+    });
+  }
   if (created.length > 0) {
     await tx.node.createMany({ data: created });
   }
-
   if (updated.length > 0) {
     await tx.$executeRaw`
         UPDATE "Node" AS node
@@ -137,37 +232,42 @@ export const writeWorkflowGraph = async (
           AS incoming("id" text, "name" text, "type" text, "position" jsonb, "data" jsonb)
         WHERE node."id" = incoming."id"
           AND node."workflowId" = ${workflowId}
-          AND (node."type"::text, node."position", node."data")
-            IS DISTINCT FROM (incoming."type", incoming."position", incoming."data")
       `;
   }
 
   const activatesSchedule = records.some(
     (record) =>
-      isActiveSchedule(record) && stored.get(record.id)?.type !== record.type,
+      isActiveSchedule(record) &&
+      storedNodes.get(record.id)?.type !== record.type,
   );
   if (activatesSchedule) {
     await assertScheduleLimit(tx, userId, getScheduleLimit);
   }
 
-  if (connections.length > 0) {
+  if (newConnections.length > 0) {
     await tx.connection.createMany({
-      data: connections.map((connection) => ({
+      data: newConnections.map((connection) => ({
         workflowId,
         ...connection,
       })),
     });
   }
 
-  return tx.workflow.update({
-    where: { id: workflowId },
-    data: { updatedAt: new Date() },
-  });
+  return {
+    workflow,
+    graph: {
+      id: workflow.id,
+      name: workflow.name,
+      userId,
+      nodes: records.map(({ id, type, data }) => ({ id, type, data })),
+      connections,
+    },
+  };
 };
 
 export const saveWorkflowGraph = async (input: GraphInput) => {
   let removed: StoredTrigger[] = [];
-  const workflow = await prisma.$transaction(
+  const saved = await prisma.$transaction(
     (tx) =>
       writeWorkflowGraph(tx, input, (nodes) => {
         removed = nodes;
@@ -178,5 +278,5 @@ export const saveWorkflowGraph = async (input: GraphInput) => {
     reloadSchedules();
   }
   void releaseTelegramTriggers(removed, input.userId);
-  return workflow;
+  return saved;
 };

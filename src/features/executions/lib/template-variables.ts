@@ -71,11 +71,12 @@ const bracketListPositions = (template: string) =>
 export const prepareTemplate = (template: string) =>
   separateClosingBrace(bracketListPositions(template));
 
-export const collectTemplateReferences = (
+export const readTemplate = (
   template: string,
-): TemplateReference[] => {
+): { references: TemplateReference[]; readsWholeContext: boolean } => {
   assertReasonableTemplate(template);
   const references: TemplateReference[] = [];
+  let readsWholeContext = false;
 
   const visitPath = (
     node: AstNode,
@@ -89,11 +90,14 @@ export const collectTemplateReferences = (
     if (node.data) {
       if (parts[0] === "root" && parts.length > 1) {
         references.push({ parts: parts.slice(1), ...flags });
+      } else if (parts[0] === "root") {
+        readsWholeContext = true;
       }
       return;
     }
 
     const depth = node.depth ?? 0;
+    if (parts.length === 0 && depth === scopes.length) readsWholeContext = true;
     const isBlockParam = scopes.some((scope) =>
       scope.blockParams.includes(parts[0]),
     );
@@ -176,8 +180,11 @@ export const collectTemplateReferences = (
     [],
     false,
   );
-  return references;
+  return { references, readsWholeContext };
 };
+
+export const collectTemplateReferences = (template: string) =>
+  readTemplate(template).references;
 
 export const formatVariablePath = (parts: string[]) =>
   parts

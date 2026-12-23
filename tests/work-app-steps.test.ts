@@ -100,6 +100,24 @@ const record = {
   ],
 };
 
+test("a prefilled page name lands in the title, whatever it is called", () => {
+  const { fields, removed } = mergeServiceFields(
+    [{ id: "", name: "Name", type: "title", value: "{{rss.title}}" }],
+    [
+      { id: "t", name: "Article", type: "title", hint: "" },
+      { id: "u", name: "Link", type: "url", hint: "" },
+    ],
+  );
+  assert.deepEqual(
+    fields.map(({ name, value }) => [name, value]),
+    [
+      ["Article", "{{rss.title}}"],
+      ["Link", ""],
+    ],
+  );
+  assert.deepEqual(removed, []);
+});
+
 test("GitHub gets the issue with its labels", async () => {
   const calls = stubFetch(
     json(

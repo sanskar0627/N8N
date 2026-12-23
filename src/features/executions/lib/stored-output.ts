@@ -16,6 +16,7 @@ export const toStoredOutput = (
   context: WorkflowContext,
   warnings: string[] = [],
   skipped: string[] = [],
+  failed: Record<string, string> = {},
 ): Record<string, unknown> => {
   const redacted = redactExecutionOutput(context) as Record<string, unknown>;
   const entries = Object.entries(redacted).map(([key, value]) => {
@@ -40,5 +41,6 @@ export const toStoredOutput = (
     ),
     ...(warnings.length > 0 ? { _warnings: warnings } : {}),
     ...(skipped.length > 0 ? { _skipped: skipped } : {}),
+    ...(Object.keys(failed).length > 0 ? { _failed: failed } : {}),
   };
 };

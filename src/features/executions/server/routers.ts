@@ -1,67 +1,68 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
+import { loadWithoutAbandoned } from "@/features/executions/lib/execution-store";
 import { redactExecutionOutput } from "@/features/executions/lib/redact-execution-output";
 import {
   getStepResults,
   orderWrittenValues,
+  withoutFailedSteps,
 } from "@/features/executions/lib/step-results";
 import { EXECUTION_STATUS_FILTERS } from "@/features/executions/params";
+import { ExecutionStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
-import { containsText, listInput } from "@/lib/list-input";
+import { listInput } from "@/lib/list-input";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
+import { listRuns } from "./list-runs";
 
-const executionListSelect = {
-  id: true,
-  status: true,
-  startedAt: true,
-  completedAt: true,
-  error: true,
-  workflowId: true,
-  workflow: {
-    select: {
-      id: true,
-      name: true,
-    },
-  },
-} as const;
+const findRun = async (id: string, userId: string) => {
+  const workflow = {
+    userId,
+    executions: { some: { id, status: { not: ExecutionStatus.RUNNING } } },
+  };
+  const [execution, owner, nodes, connections] = await Promise.all([
+    prisma.execution.findFirst({
+      where: { id, workflow: { userId } },
+      omit: { errorStack: true },
+    }),
+    prisma.workflow.findFirst({
+      where: { userId, executions: { some: { id } } },
+      select: { id: true, name: true, updatedAt: true },
+    }),
+    prisma.node.findMany({
+      where: { workflow },
+      select: { id: true, type: true, data: true },
+    }),
+    prisma.connection.findMany({
+      where: { workflow },
+      select: { fromNodeId: true, toNodeId: true },
+    }),
+  ]);
+  if (!execution || !owner) return null;
+  return {
+    execution: { ...execution, workflow: { id: owner.id, name: owner.name } },
+    graph:
+      execution.status === ExecutionStatus.RUNNING
+        ? null
+        : { updatedAt: owner.updatedAt, nodes, connections },
+  };
+};
 
 export const executionsRouter = createTRPCRouter({
   getOne: protectedProcedure
     .input(z.object({ id: z.string().min(1) }))
     .query(async ({ ctx, input }) => {
-      await reapAbandonedExecutions();
+      const run = await loadWithoutAbandoned(() =>
+        findRun(input.id, ctx.auth.user.id),
+      );
 
-      const execution = await prisma.execution.findFirst({
-        where: {
-          id: input.id,
-          workflow: { userId: ctx.auth.user.id },
-        },
-        select: {
-          ...executionListSelect,
-          inngestEventId: true,
-          output: true,
-        },
-      });
-
-      if (!execution) {
+      if (!run) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Run not found",
         });
       }
 
-      const graph =
-        execution.status === "RUNNING"
-          ? null
-          : await prisma.workflow.findUnique({
-              where: { id: execution.workflowId },
-              select: {
-                updatedAt: true,
-                nodes: { select: { id: true, type: true, data: true } },
-                connection: { select: { fromNodeId: true, toNodeId: true } },
-              },
-            });
+      const { execution, graph } = run;
       const isWorkflowChanged = graph
         ? graph.updatedAt > execution.startedAt
         : false;
@@ -69,12 +70,15 @@ export const executionsRouter = createTRPCRouter({
       return {
         ...execution,
         output: orderWrittenValues(
-          redactExecutionOutput(execution.output),
+          withoutFailedSteps(
+            redactExecutionOutput(execution.output),
+            execution.status,
+          ),
           graph?.nodes ?? [],
         ),
         isWorkflowChanged,
         steps: graph
-          ? getStepResults(graph.nodes, graph.connection, {
+          ? getStepResults(graph.nodes, graph.connections, {
               status: execution.status,
               output: execution.output,
               isWorkflowChanged,
@@ -93,32 +97,9 @@ export const executionsRouter = createTRPCRouter({
       }),
     )
     .query(async ({ ctx, input }) => {
-      await reapAbandonedExecutions();
-
-      const where = {
-        status: input.status ?? undefined,
-        workflow: {
-          userId: ctx.auth.user.id,
-          ...(input.workflowId ? { id: input.workflowId } : {}),
-          ...(input.search
-            ? {
-                name: containsText(input.search),
-              }
-            : {}),
-        },
-      };
-
-      const [items, totalCount] = await Promise.all([
-        prisma.execution.findMany({
-          where,
-          select: executionListSelect,
-          orderBy: [{ startedAt: "desc" }, { id: "desc" }],
-          skip: (input.page - 1) * input.pageSize,
-          take: input.pageSize,
-        }),
-        prisma.execution.count({ where }),
-      ]);
-
+      const { items, totalCount } = await loadWithoutAbandoned(() =>
+        listRuns({ ...input, userId: ctx.auth.user.id }),
+      );
       const totalPages = Math.ceil(totalCount / input.pageSize);
 
       return {

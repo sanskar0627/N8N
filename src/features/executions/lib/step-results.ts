@@ -21,6 +21,29 @@ type Run = {
   isWorkflowChanged: boolean;
 };
 
+const splitFailedSteps = (
+  values: Record<string, unknown>,
+  status: ExecutionStatus,
+) => {
+  const { _failed, ...output } = values;
+  if (status !== "FAILED" || !_failed || typeof _failed !== "object") {
+    return { output: values, failed: new Map<string, string>() };
+  }
+  return {
+    output,
+    failed: new Map(
+      Object.entries(_failed).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    ),
+  };
+};
+
+export const withoutFailedSteps = (output: unknown, status: ExecutionStatus) =>
+  output && typeof output === "object" && !Array.isArray(output)
+    ? splitFailedSteps(asRecord(output), status).output
+    : output;
+
 const getResultName = ({ type, data }: RunNode): string | null => {
   const name = isTriggerType(type)
     ? getTriggerVariableName(type)
@@ -72,11 +95,13 @@ export const getStepResults = (
   connections: PlanConnection[],
   { status, output: stored, isWorkflowChanged }: Run,
 ): StepResult[] => {
-  const { _warnings, _skipped, ...output } = asRecord(stored);
+  const { _warnings, _skipped, ...values } = asRecord(stored);
+  const { output, failed } = splitFailedSteps(values, status);
   const passedBy = new Set(Array.isArray(_skipped) ? _skipped : []);
   const plan = orderNodes(nodes, connections, output);
-  const failedNode =
-    status === "FAILED" && !isWorkflowChanged
+  const knownFailures = new Set(plan.filter(({ id }) => failed.has(id)));
+  const guessedFailure =
+    knownFailures.size === 0 && status === "FAILED" && !isWorkflowChanged
       ? plan.find((node) => {
           const name = getResultName(node);
           return (
@@ -86,17 +111,19 @@ export const getStepResults = (
           );
         })
       : undefined;
-  let hasFailed = false;
+  let hasFailed = knownFailures.size > 0;
 
   const steps = plan.map((node): StepResult => {
     const name = getResultName(node);
-    const hasValue = name !== null && name in output;
+    const isFailed = knownFailures.has(node) || node === guessedFailure;
+    const hasValue = !isFailed && name !== null && name in output;
     let result: StepResultStatus = "unknown";
-    if (hasValue || isTriggerType(node.type)) result = "done";
-    else if (node === failedNode) result = "failed";
+    if (isFailed) result = "failed";
+    else if (hasValue || isTriggerType(node.type)) result = "done";
     else if (passedBy.has(name ?? node.type)) result = "other_path";
     else if (hasFailed) result = "skipped";
-    if (node === failedNode) hasFailed = true;
+    if (isFailed) hasFailed = true;
+    const error = failed.get(node.id);
 
     return {
       key: node.id,
@@ -105,6 +132,7 @@ export const getStepResults = (
       name,
       status: result,
       hasValue,
+      ...(error ? { error } : {}),
     };
   });
 

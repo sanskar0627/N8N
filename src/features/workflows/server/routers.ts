@@ -7,7 +7,12 @@ import {
   persistNodeSecret,
   readNodeSecret,
 } from "@/features/credentials/lib/node-secret";
-import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
+import {
+  savedHeaderInputSchema,
+  toHeaderValue,
+} from "@/features/executions/components/http-request/saved-header";
+import { loadWithoutAbandoned } from "@/features/executions/lib/execution-store";
+import { loadWorkflowGraph } from "@/features/executions/lib/load-graph";
 import { redactExecutionOutput } from "@/features/executions/lib/redact-execution-output";
 import { startWorkflow } from "@/features/executions/lib/start-workflow";
 import { executeNodeForTest } from "@/features/executions/lib/test-executor";
@@ -40,12 +45,13 @@ import {
   toClientNodeData,
   workflowNameSchema,
 } from "./graph";
-import { addListDetails } from "./list-workflows";
+import { listWorkflows } from "./list-workflows";
 import {
   lockWorkflow,
   saveWorkflowGraph,
   WORKFLOW_NOT_FOUND,
 } from "./save-graph";
+import { removeRequestHeader, saveRequestHeader } from "./saved-header";
 import {
   exportAllWorkflows,
   exportWorkflow,
@@ -131,15 +137,16 @@ export const workflowsRouter = createTRPCRouter({
         edges: edgesSchema,
       }),
     )
-    .mutation(({ ctx, input }) =>
-      saveWorkflowGraph({
+    .mutation(async ({ ctx, input }) => {
+      const { workflow } = await saveWorkflowGraph({
         workflowId: input.id,
         userId: ctx.auth.user.id,
         nodes: input.nodes,
         edges: input.edges,
         getScheduleLimit: createScheduleLimit(ctx.auth.user),
-      }),
-    ),
+      });
+      return workflow;
+    }),
   generateGoogleFormSecret: protectedProcedure
     .input(
       z.object({
@@ -266,6 +273,28 @@ export const workflowsRouter = createTRPCRouter({
         };
       }),
     ),
+  saveRequestHeader: protectedProcedure
+    .input(
+      z.object({
+        workflowId: idSchema,
+        nodeId: idSchema,
+        header: savedHeaderInputSchema,
+      }),
+    )
+    .mutation(({ ctx, input: { header, ...step } }) =>
+      saveRequestHeader(
+        { ...step, userId: ctx.auth.user.id },
+        {
+          name: header.name,
+          value: toHeaderValue(header.kind, header.value),
+        },
+      ),
+    ),
+  removeRequestHeader: protectedProcedure
+    .input(z.object({ workflowId: idSchema, nodeId: idSchema }))
+    .mutation(({ ctx, input }) =>
+      removeRequestHeader({ ...input, userId: ctx.auth.user.id }),
+    ),
   execute: protectedProcedure
     .input(
       z.object({
@@ -279,17 +308,16 @@ export const workflowsRouter = createTRPCRouter({
       const userId = ctx.auth.user.id;
 
       const workflow = input.nodes?.length
-        ? await saveWorkflowGraph({
-            workflowId: input.id,
-            userId,
-            nodes: input.nodes,
-            edges: input.edges ?? [],
-            getScheduleLimit: createScheduleLimit(ctx.auth.user),
-          })
-        : await prisma.workflow.findFirst({
-            where: { id: input.id, userId },
-            select: { id: true, name: true },
-          });
+        ? (
+            await saveWorkflowGraph({
+              workflowId: input.id,
+              userId,
+              nodes: input.nodes,
+              edges: input.edges ?? [],
+              getScheduleLimit: createScheduleLimit(ctx.auth.user),
+            })
+          ).graph
+        : await loadWorkflowGraph(input.id, userId);
 
       if (!workflow) {
         throw new TRPCError({ code: "NOT_FOUND", message: WORKFLOW_NOT_FOUND });
@@ -301,7 +329,7 @@ export const workflowsRouter = createTRPCRouter({
 
       let started: Awaited<ReturnType<typeof startWorkflow>>;
       try {
-        started = await startWorkflow(workflow.id, undefined, {
+        started = await startWorkflow(workflow.id, workflow, {
           initialData: testEvent?.data,
           startNodeId: input.testTriggerId,
         });
@@ -323,16 +351,36 @@ export const workflowsRouter = createTRPCRouter({
   getOne: protectedProcedure
     .input(z.object({ id: idSchema }))
     .query(async ({ ctx, input }) => {
-      const workflow = await prisma.workflow.findFirst({
-        where: { id: input.id, userId: ctx.auth.user.id },
-        include: { nodes: true, connection: true },
-      });
+      const owned = {
+        workflowId: input.id,
+        workflow: { userId: ctx.auth.user.id },
+      };
+      const [workflow, savedNodes, connections] = await Promise.all([
+        prisma.workflow.findFirst({
+          where: { id: input.id, userId: ctx.auth.user.id },
+          select: { id: true, name: true },
+        }),
+        prisma.node.findMany({
+          where: owned,
+          select: { id: true, type: true, position: true, data: true },
+        }),
+        prisma.connection.findMany({
+          where: owned,
+          select: {
+            id: true,
+            fromNodeId: true,
+            toNodeId: true,
+            fromOutput: true,
+            toInput: true,
+          },
+        }),
+      ]);
 
       if (!workflow) {
         throw new TRPCError({ code: "NOT_FOUND", message: WORKFLOW_NOT_FOUND });
       }
 
-      const nodes: Node[] = workflow.nodes.map(
+      const nodes: Node[] = savedNodes.map(
         (node: {
           id: string;
           type: string;
@@ -348,7 +396,7 @@ export const workflowsRouter = createTRPCRouter({
         },
       );
 
-      const edges: Edge[] = workflow.connection.map(
+      const edges: Edge[] = connections.map(
         (connection: {
           id: string;
           fromNodeId: string;
@@ -375,35 +423,27 @@ export const workflowsRouter = createTRPCRouter({
     .input(z.object(listInput))
     .query(async ({ ctx, input }) => {
       const { page, pageSize, search } = input;
-      await reapAbandonedExecutions();
-
-      const [items, totalCount] = await Promise.all([
-        prisma.workflow.findMany({
-          skip: (page - 1) * pageSize,
-          take: pageSize,
-          where: {
-            userId: ctx.auth.user.id,
-            name: containsText(search),
-          },
-          orderBy: {
-            updatedAt: "desc",
-          },
-          select: { id: true, name: true, createdAt: true, updatedAt: true },
-        }),
-        prisma.workflow.count({
-          where: {
-            userId: ctx.auth.user.id,
-            name: containsText(search),
-          },
-        }),
-      ]);
+      const userId = ctx.auth.user.id;
+      const [items, totalCount] = await loadWithoutAbandoned(() =>
+        Promise.all([
+          listWorkflows({
+            userId,
+            search,
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+          }),
+          prisma.workflow.count({
+            where: { userId, name: containsText(search) },
+          }),
+        ]),
+      );
 
       const totalPages = Math.ceil(totalCount / pageSize);
       const hasNextPage = page < totalPages;
       const hasPreviousPage = page > 1;
 
       return {
-        items: await addListDetails(items),
+        items,
         page,
         pageSize,
         totalCount,

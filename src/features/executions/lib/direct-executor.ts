@@ -1,7 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
 import { NonRetriableError } from "inngest";
-import { describeFailedStep } from "@/features/executions/lib/announce-failure";
-import { createBranchTracker } from "@/features/executions/lib/branch-tracker";
 import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import {
   activeRuns,
@@ -9,18 +7,21 @@ import {
   finishExecution,
   MAX_RUN_MS,
 } from "@/features/executions/lib/execution-store";
+import {
+  loadWorkflowGraph,
+  type WorkflowGraph,
+} from "@/features/executions/lib/load-graph";
 import { runNode } from "@/features/executions/lib/run-node";
 import {
   hasTooManyRuns,
   TOO_MANY_RUNS_MESSAGE,
   withRunSlot,
 } from "@/features/executions/lib/run-slots";
+import { describeOutcome, runSteps } from "@/features/executions/lib/run-steps";
 import {
-  publishNodeStatus,
   publishRunFinished,
   publishRunStarted,
 } from "@/features/executions/lib/status-bus";
-import { findStepWarnings } from "@/features/executions/lib/step-warnings";
 import { WorkflowValidationError } from "@/features/executions/lib/workflow-error";
 import {
   buildExecutionPlan,
@@ -28,27 +29,8 @@ import {
   type PlanNode,
 } from "@/features/executions/lib/workflow-plan";
 import type { WorkflowContext } from "@/features/executions/types";
-import prisma from "@/lib/db";
 
 export { WorkflowValidationError };
-
-export type DirectExecutorNode = {
-  id: string;
-  type: string;
-  data?: unknown;
-};
-
-export type DirectExecutorConnection = {
-  fromNodeId: string;
-  toNodeId: string;
-  fromOutput?: string | null;
-  toInput?: string | null;
-};
-
-export type WorkflowGraph = {
-  nodes: DirectExecutorNode[];
-  connections: DirectExecutorConnection[];
-};
 
 export type StartWorkflowOptions = {
   initialData?: WorkflowContext;
@@ -82,29 +64,19 @@ const runPlan = async ({
   options,
 }: RunParams) => {
   const deadline = Date.now() + MAX_RUN_MS;
-  const warnings: string[] = [];
-  const branches = createBranchTracker(nodes, connections);
-  let context: WorkflowContext = { ...options.initialData };
-
-  for (const node of nodes) {
-    if (branches.isSkipped(node.id)) continue;
-
-    publishNodeStatus(workflowId, {
-      executionId,
-      nodeId: node.id,
-      status: "loading",
-    });
-
-    try {
+  const { failures, ...outcome } = await runSteps({
+    workflowId,
+    executionId,
+    nodes,
+    connections,
+    initialData: options.initialData,
+    runStep: (node, context) => {
       if (Date.now() > deadline) {
         throw new NonRetriableError(
           "This run took longer than 30 minutes and was stopped.",
         );
       }
-      warnings.push(
-        ...findStepWarnings(node, context, branches.getSkippedNames()),
-      );
-      context = await runNode({
+      return runNode({
         node,
         workflowId,
         userId,
@@ -113,43 +85,20 @@ const runPlan = async ({
         timeoutMs: options.nodeTimeoutMs,
         hops: options.hops,
       });
-    } catch (error) {
-      publishNodeStatus(workflowId, {
-        executionId,
-        nodeId: node.id,
-        status: "error",
-        error: toUserErrorMessage(error),
-      });
-      const message = await finishExecution(executionId, {
-        context,
-        warnings,
-        skipped: branches.getSkippedNames(),
-        error,
-        failedStep: describeFailedStep(node),
-        hops: options.hops,
-      });
-      publishRunFinished(workflowId, executionId, "FAILED", message);
-      return;
-    }
-
-    const { branch, skippedIds } = branches.finish(node, context);
-    publishNodeStatus(workflowId, {
-      executionId,
-      nodeId: node.id,
-      status: "success",
-      ...(branch ? { branch } : {}),
-    });
-    for (const nodeId of skippedIds) {
-      publishNodeStatus(workflowId, { executionId, nodeId, status: "skipped" });
-    }
-  }
-
-  await finishExecution(executionId, {
-    context,
-    warnings,
-    skipped: branches.getSkippedNames(),
+    },
   });
-  publishRunFinished(workflowId, executionId, "SUCCESS");
+
+  const message = await finishExecution(executionId, {
+    ...outcome,
+    ...describeOutcome(failures),
+    hops: options.hops,
+  });
+  publishRunFinished(
+    workflowId,
+    executionId,
+    failures.length > 0 ? "FAILED" : "SUCCESS",
+    message,
+  );
 };
 
 export const startWorkflowDirect = async (
@@ -157,22 +106,14 @@ export const startWorkflowDirect = async (
   graph?: WorkflowGraph,
   options: StartWorkflowOptions = {},
 ): Promise<StartedWorkflow> => {
-  const workflow = await prisma.workflow.findUnique({
-    where: { id: workflowId },
-    include: { nodes: true, connection: true },
-  });
+  const workflow = graph ?? (await loadWorkflowGraph(workflowId));
   if (!workflow) {
     throw new WorkflowValidationError("Workflow not found.");
   }
 
-  const connections = graph?.connections ?? workflow.connection;
-  const savedNodes = new Map(workflow.nodes.map((node) => [node.id, node]));
+  const { connections } = workflow;
   const nodes = buildExecutionPlan(
-    (graph?.nodes ?? workflow.nodes).map(({ id, type, data }) => ({
-      id,
-      type: savedNodes.get(id)?.type ?? type,
-      data: savedNodes.get(id)?.data ?? data,
-    })),
+    workflow.nodes,
     connections,
     options.startNodeId,
   );

@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -8,9 +9,7 @@ import {
   EditorLoading,
 } from "@/features/editor/components/editor";
 import { WorkflowEditor } from "@/features/editor/components/workflow-editor";
-import { prefetchWorkflow } from "@/features/workflows/server/prefetch";
-import prisma from "@/lib/db";
-import { HydrateClient } from "@/trpc/server";
+import { getQueryClient, HydrateClient, trpc } from "@/trpc/server";
 
 export const metadata: Metadata = { title: "Workflow editor" };
 
@@ -25,13 +24,15 @@ interface PageProps {
 
 const Page = async ({ params }: PageProps) => {
   const { workflowId } = await params;
-  const { user } = await requireSession(`/workflows/${workflowId}`);
-  const workflow = await prisma.workflow.findFirst({
-    where: { id: workflowId, userId: user.id },
-    select: { id: true },
-  });
-  if (!workflow) notFound();
-  prefetchWorkflow(workflowId);
+  await requireSession(`/workflows/${workflowId}`);
+
+  try {
+    await getQueryClient().fetchQuery(
+      trpc.workflows.getOne.queryOptions({ id: workflowId }),
+    );
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "NOT_FOUND") notFound();
+  }
 
   return (
     <HydrateClient>

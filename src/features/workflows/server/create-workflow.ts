@@ -69,7 +69,13 @@ export const createWorkflow = async (
         },
         select: { id: true },
       });
-      return writeWorkflowGraph(tx, { workflowId: id, userId, nodes, edges });
+      const { workflow } = await writeWorkflowGraph(tx, {
+        workflowId: id,
+        userId,
+        nodes,
+        edges,
+      });
+      return workflow;
     },
     { maxWait: 10_000, timeout: 20_000 },
   );

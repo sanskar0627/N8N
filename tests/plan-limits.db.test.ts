@@ -17,6 +17,9 @@ const SLOT = Date.parse("2026-12-23T10:00:00Z");
 const plans = new Map<string, "active" | "inactive" | "unknown">();
 const lookups: string[] = [];
 
+const keepRunning = setInterval(() => {}, 1_000);
+after(() => clearInterval(keepRunning));
+
 const load = async () => ({
   prisma: (await import("../src/lib/db")).default,
   ...(await import("../src/lib/polar")),

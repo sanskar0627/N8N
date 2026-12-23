@@ -38,7 +38,10 @@ export const mergeServiceFields = (
   for (const field of known) {
     const match =
       saved.find((entry) => entry.id !== "" && entry.id === field.id) ??
-      saved.find((entry) => entry.id === "" && entry.name === field.name);
+      saved.find((entry) => entry.id === "" && entry.name === field.name) ??
+      (field.type === "title"
+        ? saved.find((entry) => entry.id === "" && entry.type === "title")
+        : undefined);
     if (match) matches.set(field.id, match);
   }
   const used = new Set(matches.values());

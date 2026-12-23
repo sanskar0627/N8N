@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
+import { loadWithoutAbandoned } from "@/features/executions/lib/execution-store";
 import {
   type ExecutionStatusMessage,
   getLatestRunMessages,
@@ -47,21 +47,19 @@ export async function GET(
   }
 
   const { workflowId } = await params;
-  const workflow = await prisma.workflow.findFirst({
-    where: { id: workflowId, userId: session.user.id },
-    select: { id: true },
-  });
+  const watchedId = request.headers.get("last-event-id") ?? undefined;
+  const [workflow, fallback] = await Promise.all([
+    prisma.workflow.findFirst({
+      where: { id: workflowId, userId: session.user.id },
+      select: { id: true },
+    }),
+    getLatestRunMessages(workflowId).length === 0
+      ? loadWithoutAbandoned(() => findExecutionMessage(workflowId, watchedId))
+      : null,
+  ]);
   if (!workflow) {
     return Response.json({ error: "Workflow not found" }, { status: 404 });
   }
-
-  await reapAbandonedExecutions();
-
-  const watchedId = request.headers.get("last-event-id") ?? undefined;
-  const fallback =
-    getLatestRunMessages(workflowId).length === 0
-      ? await findExecutionMessage(workflowId, watchedId)
-      : null;
 
   const encoder = new TextEncoder();
   let close = () => {};

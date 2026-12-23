@@ -58,7 +58,7 @@ const getSummary = (
   error: string | null,
 ): string => {
   if (step.status === "failed") {
-    return withoutStepPrefix(error ?? "This step failed");
+    return withoutStepPrefix(step.error ?? error ?? "This step failed");
   }
   if (step.status === "other_path") {
     return "Skipped, because a condition sent this run another way";
