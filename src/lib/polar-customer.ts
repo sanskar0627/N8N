@@ -1,5 +1,9 @@
+import { isOwnerAccount } from "@/lib/owner-accounts";
 import { polarClient } from "@/lib/polar";
-import { createCustomerStateCache } from "@/lib/polar-state-cache";
+import {
+  createCustomerStateCache,
+  type PlanLookup,
+} from "@/lib/polar-state-cache";
 
 export type PolarUser = {
   id: string;
@@ -130,11 +134,17 @@ export const getPolarCustomerState = (user: PolarUser) =>
 
 export const hasActivePlan = async (
   user: PolarUser,
+  lookup: PlanLookup = { recheckInactive: true },
 ): Promise<"active" | "inactive" | "unknown"> => {
+  if (isOwnerAccount(user)) return "active";
   if (!process.env.POLAR_ACCESS_TOKEN) return "inactive";
 
-  const state = await customerStates.get(user, { recheckInactive: true });
+  const state = await customerStates.get(user, lookup);
 
   if (!state) return "unknown";
   return hasActivePolarSubscription(state) ? "active" : "inactive";
 };
+
+export const isConfirmedFree = async (user: PolarUser, lookup?: PlanLookup) =>
+  Boolean(process.env.POLAR_ACCESS_TOKEN) &&
+  (await hasActivePlan(user, lookup)) === "inactive";

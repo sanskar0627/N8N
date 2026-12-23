@@ -21,6 +21,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.40",
     "@ai-sdk/google": "^4.0.47",
+    "@ai-sdk/openai-compatible": "^3.0.34",
     "@base-ui/react": "^1.2.0",
     "@hookform/resolvers": "^5.2.2",
     "@openrouter/ai-sdk-provider": "^3.0.0",

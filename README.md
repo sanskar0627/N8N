@@ -34,7 +34,7 @@
 ## Key capabilities
 
 - **Visual workflow builder** — Drag nodes onto a React Flow canvas, connect them, and run. Triggers and actions live on the same graph.
-- **Model flexibility** — Gemini, Anthropic Claude, and any model on OpenRouter, including OpenAI's. Switch providers without rewriting the flow.
+- **Model flexibility** — Gemini, Anthropic Claude, OpenAI, Groq, Mistral, DeepSeek, xAI, and hundreds of models through OpenRouter. Switch providers without rewriting the flow.
 - **Two ways to run** — With Inngest keys, manual runs are queued with steps and retries. Without them, runs happen inside the app. Every run is kept in the execution history either way.
 - **Credentials vault** — API keys and webhook URLs are encrypted at rest and selected per node. They never appear in node parameters.
 - **Live node status** — Real-time execution feedback in the editor as each node runs, plus a redacted output record under Executions.
@@ -45,11 +45,12 @@
 
 | Category | Nodes |
 | --- | --- |
-| **Triggers** | Manual, Schedule, Webhook, GitHub, Google Forms, Stripe |
-| **AI Models** | Gemini, Anthropic Claude, OpenAI and others (via OpenRouter) |
-| **Tools** | HTTP Request |
-| **Decisions** | Condition (continue on Yes or No) |
+| **Triggers** | Manual, Schedule, Webhook, Workflow failed, Telegram message, Google Forms, Typeform, RSS feed, Stripe, Shopify, GitHub, GitLab |
+| **AI Models** | Gemini, Anthropic Claude, OpenAI, Groq, Mistral, DeepSeek, xAI and OpenRouter |
+| **Data** | HTTP Request, Write text |
+| **Decisions and waiting** | Condition (continue on Yes or No), Wait (up to 50 seconds) |
 | **Messaging** | Discord, Slack, Telegram, Email (via Resend) |
+| **Work apps** | GitHub issue, Notion, Airtable |
 
 ## Tech stack
 
@@ -112,17 +113,31 @@ Open [http://localhost:3969](http://localhost:3969). Use `M9M_PORT` and `M9M_DB_
 
 Google and GitHub sign-in, Polar billing, and Inngest are switched on by setting their keys. Without `POLAR_ACCESS_TOKEN`, every account stays on the free plan.
 
+`OWNER_EMAILS` is optional: a comma-separated list of addresses that get Pro without paying, such as `me@example.com,partner@example.com`. It only counts once the address is verified on the account, which happens when you sign in with Google or GitHub. An account made with an email and password stays on its normal plan.
+
+| | Free | Pro |
+| --- | --- | --- |
+| **Workflows** | 3 | Unlimited |
+| **Schedules running at once** | 5 | 50 |
+| **Run history** | 30 days | 90 days |
+
+Older runs are deleted in small batches by the app itself. When someone leaves Pro, the 5 schedules they turned on first keep running and the rest are paused until they upgrade again. If the plan cannot be confirmed, nobody is paused and the 90 days apply.
+
 AI provider keys and webhook URLs are stored in the in-app credentials vault, not in `.env`.
 
 ## How a run works
 
-1. A trigger starts execution: a click, a schedule, a webhook, GitHub, a Google Form, or Stripe. Schedules run inside the app, need no extra service, and catch up on a run missed by up to 15 minutes.
+1. A trigger starts execution: a click, a schedule, a webhook, a message, a form, a payment, a new feed item, or another workflow that failed. Schedules and feed checks run inside the app, need no extra service, and catch up on a run missed by up to 15 minutes.
 2. Nodes execute in topological order with a 60s timeout per node.
 3. Each node writes into a shared context using Handlebars templates (`{{myRequest.httpResponse.data}}`).
 4. A Condition sends the run down its Yes or No path. Steps on the other path are marked as skipped, and a step where both paths meet runs once.
 5. The final context is redacted (secrets stripped) and stored on the Execution record.
 
 Individual nodes can also be tested directly from the editor without running the full workflow.
+
+## Share and back up workflows
+
+**Download** saves a workflow as a file without its credentials. **New workflow → Import from file** adds one or more of them to any account. Six ready-made examples are in [`showcase/`](showcase/README.md).
 
 ## Deployment
 
@@ -135,6 +150,7 @@ docker run --env-file .env -p 3000:3000 m9m
 
 - Apply schema changes with `npx prisma db push` before starting a new version.
 - `GET /api/health` answers while the server is up. `GET /api/health?db=1` also checks the database and returns 503 when it cannot be reached.
+- The Telegram trigger registers itself with Telegram at `BETTER_AUTH_URL`, so that has to be a public https address.
 - Behind a reverse proxy, forward `X-Forwarded-For` so sign-in attempts are limited per visitor. If the proxy has a public address, such as a CDN, add its ranges to `TRUSTED_PROXIES`.
 - For real payments set `POLAR_SERVER=production` and `POLAR_PRO_PRODUCT_ID`.
 
@@ -142,6 +158,7 @@ docker run --env-file .env -p 3000:3000 m9m
 
 ```
 prisma/                 Schema and migrations
+showcase/               Example workflows to import
 public/                 Logos and integration icons
 src/app/                App Router pages, API routes, webhooks
 src/components/         Shared UI, sidebar, React Flow primitives
@@ -150,7 +167,7 @@ src/features/
   credentials/          Encrypted credential vault
   editor/               Canvas, header, execute / test
   executions/           Node executors, HTTP safety, run history
-  triggers/             Manual, schedule, webhook, GitHub, Google Forms, Stripe
+  triggers/             All triggers, the scheduler and feed checks
   subscriptions/        Polar billing
   workflows/            Workflow CRUD and tRPC routers
 src/inngest/            Durable functions

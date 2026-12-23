@@ -15,6 +15,12 @@ export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
           </span>
         </Link>
         {children}
+        <Link
+          href="/privacy"
+          className="self-center rounded-md text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          Privacy
+        </Link>
       </div>
     </main>
   );
