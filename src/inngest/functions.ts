@@ -1,4 +1,5 @@
 import { NonRetriableError } from "inngest";
+import { describeFailedStep } from "@/features/executions/lib/announce-failure";
 import { createBranchTracker } from "@/features/executions/lib/branch-tracker";
 import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import {
@@ -64,6 +65,7 @@ export const executeWorkflow = inngest.createFunction(
       const message = await finishExecution(execution.id, {
         context: data.initialData ?? {},
         error,
+        hops: data.hops,
       });
       publishRunFinished(execution.workflowId, execution.id, "FAILED", message);
     },
@@ -140,6 +142,8 @@ export const executeWorkflow = inngest.createFunction(
           warnings,
           skipped: branches.getSkippedNames(),
           error,
+          failedStep: describeFailedStep(nodeById.get(nodeId)),
+          hops,
         });
         publishRunFinished(workflowId, executionId, "FAILED", message);
       });

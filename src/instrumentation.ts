@@ -14,6 +14,10 @@ export async function register() {
         "./features/triggers/lib/scheduler"
       );
       startScheduler();
+      const { startRunHistoryCleanup } = await import(
+        "./features/executions/lib/run-history"
+      );
+      startRunHistoryCleanup();
     }
   }
 

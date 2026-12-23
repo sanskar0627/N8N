@@ -5,9 +5,23 @@ import {
   readGithubEvents,
 } from "@/features/triggers/components/github-trigger/events";
 import { buildGithubData } from "@/features/triggers/components/github-trigger/utils";
+import {
+  type GitlabEventChoice,
+  readGitlabEvents,
+} from "@/features/triggers/components/gitlab-trigger/events";
+import { buildGitlabData } from "@/features/triggers/components/gitlab-trigger/utils";
+import {
+  readShopifyTopics,
+  SHOPIFY_TOPICS,
+  type ShopifyTopic,
+} from "@/features/triggers/components/shopify-trigger/topics";
+import { buildShopifyData } from "@/features/triggers/components/shopify-trigger/utils";
 import { buildStripeInitialData } from "@/features/triggers/components/stripe-trigger/utils";
+import { buildTypeformData } from "@/features/triggers/components/typeform-trigger/utils";
 import { EXAMPLE_WEBHOOK_BODY } from "@/features/triggers/lib/example-events";
+import { buildRssData } from "@/features/triggers/lib/feed/parse-feed";
 import { NodeType } from "@/generated/prisma/enums";
+import { buildFailureData } from "./failure-alerts";
 
 type EventData = Record<string, unknown>;
 
@@ -148,6 +162,168 @@ const buildGithubExample = (choice: GithubEventChoice): EventData => {
   return buildGithubData(event, { ...payload, repository, sender });
 };
 
+const GITLAB_URL = "https://gitlab.com/example/website";
+const gitlabBase = {
+  user: { name: "Ada Lovelace", username: "ada" },
+  project: { path_with_namespace: "example/website", web_url: GITLAB_URL },
+};
+const gitlabIssue = {
+  iid: 12,
+  title: "The login page is blank on phones",
+  description: "Nothing shows up after I tap Log in on my phone.",
+  url: `${GITLAB_URL}/-/issues/12`,
+};
+
+const GITLAB_EXAMPLES: Record<GitlabEventChoice, EventData> = {
+  push: {
+    object_kind: "push",
+    ref: "refs/heads/main",
+    checkout_sha: "a1b2c3",
+    commits: [
+      {
+        id: "a1b2c3",
+        message: "Fix the login page",
+        url: `${GITLAB_URL}/-/commit/a1b2c3`,
+      },
+    ],
+  },
+  merge_request: {
+    object_kind: "merge_request",
+    object_attributes: {
+      iid: 13,
+      action: "open",
+      title: "Fix the login page on phones",
+      description: "Shows the login form again on small screens.",
+      url: `${GITLAB_URL}/-/merge_requests/13`,
+      source_branch: "fix-login",
+    },
+  },
+  issue: {
+    object_kind: "issue",
+    object_attributes: { ...gitlabIssue, action: "open" },
+  },
+  pipeline: {
+    object_kind: "pipeline",
+    object_attributes: { id: 31, iid: 31, ref: "main", status: "failed" },
+    commit: { message: "Fix the login page" },
+  },
+  tag: {
+    object_kind: "tag_push",
+    ref: "refs/tags/v1.2.0",
+    message: "Faster pages and a fixed login form.",
+    after: "a1b2c3",
+  },
+  comment: {
+    object_kind: "note",
+    object_attributes: {
+      action: "create",
+      note: "I see this too.",
+      url: `${GITLAB_URL}/-/issues/12#note_1`,
+    },
+    issue: gitlabIssue,
+  },
+};
+
+const buildGitlabExample = (choice: GitlabEventChoice): EventData =>
+  buildGitlabData({ ...gitlabBase, ...GITLAB_EXAMPLES[choice] });
+
+const EXAMPLE_SHOP = "example-shop.myshopify.com";
+const shopifyCustomer = {
+  id: 501,
+  first_name: "Ada",
+  last_name: "Lovelace",
+  email: "ada@example.com",
+};
+const shopifyOrder = {
+  id: 9001,
+  name: "#1001",
+  email: "ada@example.com",
+  total_price: "49.90",
+  currency: "USD",
+  customer: shopifyCustomer,
+  line_items: [
+    { title: "T-shirt", variant_title: "Blue", quantity: 2, price: "19.95" },
+    { title: "Mug", quantity: 1, price: "10.00" },
+  ],
+};
+const shopifyProduct = {
+  id: 301,
+  title: "T-shirt",
+  variants: [{ price: "19.95" }],
+};
+
+const SHOPIFY_EXAMPLES: Record<string, EventData> = {
+  orders: shopifyOrder,
+  refunds: {
+    id: 701,
+    order_id: shopifyOrder.id,
+    transactions: [{ kind: "refund", amount: "10.00", currency: "USD" }],
+    refund_line_items: [{ quantity: 1, line_item: { title: "Mug" } }],
+  },
+  customers: shopifyCustomer,
+  products: shopifyProduct,
+};
+
+const buildShopifyExample = (topic: ShopifyTopic): EventData =>
+  buildShopifyData(topic, EXAMPLE_SHOP, SHOPIFY_EXAMPLES[topic.split("/")[0]]);
+
+const typeformExample = buildTypeformData({
+  event_id: "example-event",
+  event_type: "form_response",
+  form_response: {
+    form_id: "example",
+    submitted_at: "2026-01-15T09:30:00Z",
+    definition: {
+      title: "Example form",
+      fields: [
+        { id: "name", title: "What's your name?" },
+        { id: "email", title: "Your email" },
+        { id: "message", title: "What can we do for you?" },
+      ],
+    },
+    answers: [
+      { type: "text", text: "Ada Lovelace", field: { id: "name" } },
+      { type: "email", email: "ada@example.com", field: { id: "email" } },
+      { type: "text", text: "Hello from M9M", field: { id: "message" } },
+    ],
+  },
+});
+
+const telegramExample = {
+  telegram: {
+    text: "Hello from M9M",
+    chatId: "123456789",
+    from: "Ada Lovelace",
+    username: "ada",
+    command: "",
+    commandText: "",
+    kind: "text",
+    raw: { update_id: 1 },
+  },
+};
+
+const rssExample = buildRssData(
+  {
+    key: "example",
+    title: "Five small habits for better writing",
+    link: "https://example.com/better-writing",
+    summary: "Short sentences, plain words and a good night's sleep.",
+    content: "Short sentences, plain words and a good night's sleep.",
+    author: "Ada Lovelace",
+    date: "2026-01-15T09:30:00.000Z",
+  },
+  "Example blog",
+);
+
+const buildFailureExample = (): EventData =>
+  buildFailureData({
+    workflowName: "Example workflow",
+    error: "HTTP Request step: Request failed with status 500",
+    step: "HTTP Request (getOrders)",
+    executionId: "example",
+    time: new Date("2026-01-15T09:30:00.000Z"),
+  });
+
 const readFirstStripeEvent = (data: EventData) => {
   const [first] = Array.isArray(data.allowedEventTypes)
     ? data.allowedEventTypes
@@ -166,6 +342,18 @@ export const getExampleEvent = (
       return buildStripeExample(readFirstStripeEvent(nodeData));
     case NodeType.GITHUB_TRIGGER:
       return buildGithubExample(readGithubEvents(nodeData.events)[0]);
+    case NodeType.GITLAB_TRIGGER:
+      return buildGitlabExample(readGitlabEvents(nodeData.events)[0]);
+    case NodeType.SHOPIFY_TRIGGER:
+      return buildShopifyExample(readShopifyTopics(nodeData.events)[0]);
+    case NodeType.TYPEFORM_TRIGGER:
+      return typeformExample;
+    case NodeType.TELEGRAM_TRIGGER:
+      return telegramExample;
+    case NodeType.RSS_TRIGGER:
+      return rssExample;
+    case NodeType.WORKFLOW_FAILED_TRIGGER:
+      return buildFailureExample();
     case NodeType.WEBHOOK_TRIGGER:
       return {
         webhook: {
@@ -194,6 +382,16 @@ export const isExampleEvent = (type: string, data: EventData): boolean => {
   if (type === NodeType.GITHUB_TRIGGER) {
     return Object.keys(GITHUB_EXAMPLES).some((choice) =>
       isKnownExample(type, data, { events: [choice] }),
+    );
+  }
+  if (type === NodeType.GITLAB_TRIGGER) {
+    return Object.keys(GITLAB_EXAMPLES).some((choice) =>
+      isKnownExample(type, data, { events: [choice] }),
+    );
+  }
+  if (type === NodeType.SHOPIFY_TRIGGER) {
+    return SHOPIFY_TOPICS.some(({ id }) =>
+      isKnownExample(type, data, { events: [id] }),
     );
   }
   return isKnownExample(type, data, {});

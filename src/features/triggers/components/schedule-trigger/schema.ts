@@ -105,7 +105,10 @@ export const scheduleInputSchema = z
 export type ScheduleInput = z.infer<typeof scheduleInputSchema>;
 
 export const savedScheduleSchema = scheduleInputSchema.and(
-  z.object({ activatedAt: z.iso.datetime() }),
+  z.object({
+    activatedAt: z.iso.datetime(),
+    activeSince: z.iso.datetime().optional(),
+  }),
 );
 
 export type SavedSchedule = z.infer<typeof savedScheduleSchema>;

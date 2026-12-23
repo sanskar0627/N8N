@@ -20,7 +20,7 @@ const PRIVATE_HEADER =
 
 export class WebhookBodyError extends Error {}
 
-const isTooDeep = (value: unknown) => {
+export const isTooDeep = (value: unknown) => {
   let level: unknown[] = [value];
   for (let depth = 0; level.length > 0; depth++) {
     if (depth > MAX_DEPTH) return true;

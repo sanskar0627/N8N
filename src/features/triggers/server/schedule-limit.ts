@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { FREE_SCHEDULE_LIMIT, PRO_SCHEDULE_LIMIT } from "@/config/constants";
+import { TIMED_TRIGGER_TYPES } from "@/features/triggers/lib/timed-triggers";
 import type { Prisma } from "@/generated/prisma/client";
-import { NodeType } from "@/generated/prisma/enums";
 import { hasActivePlan, type PolarUser } from "@/lib/polar-customer";
 
 export type ScheduleLimit = () => Promise<number>;
@@ -22,7 +22,7 @@ export const countActiveSchedules = (
 ) =>
   client.node.count({
     where: {
-      type: NodeType.SCHEDULE_TRIGGER,
+      type: { in: TIMED_TRIGGER_TYPES },
       data: { path: ["schedule", "active"], equals: true },
       workflow: { userId },
     },
@@ -41,7 +41,7 @@ export const assertScheduleLimit = async (
   if (active > limit) {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: `You can have ${limit} schedules turned on at once${limit < PRO_SCHEDULE_LIMIT ? " on the free plan" : ""}. Turn another one off first.`,
+      message: `You can have ${limit} schedules turned on at once${limit < PRO_SCHEDULE_LIMIT ? " on the free plan" : ""}. Turn another one off first. RSS feeds count as schedules too.`,
     });
   }
 };

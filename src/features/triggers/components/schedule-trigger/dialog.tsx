@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { FREE_SCHEDULE_LIMIT } from "@/config/constants";
 import {
   NodeDialog,
   NodeDialogBody,
@@ -31,6 +32,11 @@ import { SavedStepGate } from "@/features/editor/components/saved-step-gate";
 import { TriggerVariables } from "@/features/editor/components/trigger-variables";
 import { useEditor } from "@/features/editor/context";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
+import { PausedNotice } from "@/features/triggers/components/paused-notice";
+import {
+  useIsSchedulePaused,
+  useRefreshPausedSchedules,
+} from "@/features/triggers/hooks/use-paused-schedules";
 import { getNextRuns } from "@/features/triggers/lib/next-run";
 import { NodeType } from "@/generated/prisma/enums";
 import { useTRPC } from "@/trpc/client";
@@ -152,6 +158,8 @@ const ScheduleForm = ({
   const trpc = useTRPC();
   const { workflowId, patchSavedNode } = useEditor();
   const { rule, timezone, active } = schedule;
+  const isPaused = useIsSchedulePaused(nodeId) && active;
+  const refreshPausedSchedules = useRefreshPausedSchedules();
 
   const checked = scheduleInputSchema.safeParse(schedule);
   const problem = checked.error?.issues[0]?.message;
@@ -166,6 +174,12 @@ const ScheduleForm = ({
     trpc.triggers.saveSchedule.mutationOptions({
       onSuccess: (saved) => {
         patchSavedNode(nodeId, saved);
+        refreshPausedSchedules();
+        if (isPaused) {
+          toast.success("Schedule saved, still paused");
+          onSaved();
+          return;
+        }
         toast.success(
           active ? "Schedule is on" : "Schedule saved and turned off",
           {
@@ -193,13 +207,22 @@ const ScheduleForm = ({
       className="flex min-h-0 flex-1 flex-col"
     >
       <NodeDialogBody>
+        {isPaused && (
+          <PausedNotice title="This schedule is paused">
+            The free plan runs {FREE_SCHEDULE_LIMIT} schedules at a time. This
+            one starts again by itself when you upgrade or turn off another
+            schedule.
+          </PausedNotice>
+        )}
         <div className="flex items-center justify-between gap-4 rounded-md border p-4">
           <div>
             <Label htmlFor={`${id}-active`}>Active</Label>
             <p className="mt-1 text-sm text-muted-foreground">
-              {active
-                ? "Runs by itself at the times below."
-                : "Off. Nothing runs until you turn this on."}
+              {isPaused
+                ? "On, but paused for now."
+                : active
+                  ? "Runs by itself at the times below."
+                  : "Off. Nothing runs until you turn this on."}
             </p>
           </div>
           <Switch
@@ -253,7 +276,11 @@ const ScheduleForm = ({
 
         <section aria-live="polite" className="space-y-2">
           <h3 className="text-sm font-medium">
-            {active ? "Next runs" : "Next runs, once turned on"}
+            {isPaused
+              ? "Next runs, once it starts again"
+              : active
+                ? "Next runs"
+                : "Next runs, once turned on"}
             {zoneNote}
           </h3>
           {problem ? (
@@ -280,9 +307,11 @@ const ScheduleForm = ({
       </NodeDialogBody>
       <NodeDialogFooter
         note={
-          active
-            ? "It starts running on its own as soon as you save."
-            : "Saved without running."
+          isPaused
+            ? "Your changes are kept while it is paused."
+            : active
+              ? "It starts running on its own as soon as you save."
+              : "Saved without running."
         }
       >
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -295,7 +324,7 @@ const ScheduleForm = ({
           {saveSchedule.isPending && (
             <Loader2Icon aria-hidden className="animate-spin" />
           )}
-          {active ? "Save and turn on" : "Save, keep off"}
+          {isPaused ? "Save" : active ? "Save and turn on" : "Save, keep off"}
         </Button>
       </NodeDialogFooter>
     </form>

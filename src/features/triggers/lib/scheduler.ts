@@ -8,6 +8,8 @@ import {
   getScheduleEventId,
   getScheduleEventPrefix,
 } from "@/features/triggers/components/schedule-trigger/utils";
+import { runFeedSlot } from "@/features/triggers/server/feed-check";
+import { isSchedulePaused } from "@/features/triggers/server/paused-schedules";
 import { ExecutionStatus, NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import {
@@ -32,14 +34,33 @@ const loadSchedules = () =>
       AND "data"->'schedule'->'active' = 'true'::jsonb
   `;
 
+const loadFeeds = () =>
+  prisma.$queryRaw<ScheduleRow[]>`
+    SELECT "id" AS "nodeId", "data"->'schedule' AS "schedule"
+    FROM "Node"
+    WHERE "type" = 'RSS_TRIGGER'
+      AND "data"->'schedule'->'active' = 'true'::jsonb
+  `;
+
 export const runScheduledSlot = async ({ nodeId, slot }: DueRun) => {
   const node = await prisma.node.findFirst({
     where: { id: nodeId, type: NodeType.SCHEDULE_TRIGGER },
-    select: { workflowId: true, data: true },
+    select: {
+      workflowId: true,
+      data: true,
+      workflow: {
+        select: {
+          user: {
+            select: { id: true, email: true, name: true, emailVerified: true },
+          },
+        },
+      },
+    },
   });
   const schedule = asRecord(node?.data).schedule;
   const saved = readSchedule(schedule);
   if (!node || !saved || !isScheduledSlot(schedule, slot)) return "changed";
+  if (await isSchedulePaused(node.workflow.user, nodeId)) return "paused";
 
   await reapAbandonedExecutions();
   const eventId = getScheduleEventId(nodeId, slot);
@@ -80,6 +101,11 @@ class Scheduler {
   private queue: DueRun[] = [];
   private busy = new Set<string>();
 
+  constructor(
+    private load: () => Promise<ScheduleRow[]>,
+    private runSlot: (due: DueRun) => Promise<string>,
+  ) {}
+
   start() {
     this.wakeIn(1_000);
   }
@@ -109,7 +135,7 @@ class Scheduler {
       if (Date.now() >= this.reloadAt) {
         this.reloadAt = Date.now() + RELOAD_INTERVAL_MS;
         try {
-          const rows = await loadSchedules();
+          const rows = await this.load();
           this.enqueue(this.planner.replaceAll(rows, Date.now()));
         } catch (error) {
           this.reloadAt = Date.now() + RETRY_INTERVAL_MS;
@@ -159,7 +185,7 @@ class Scheduler {
       const item = this.queue.shift();
       if (!item) return;
       this.busy.add(item.nodeId);
-      void runScheduledSlot(item)
+      void this.runSlot(item)
         .then((outcome) => {
           if (outcome === "overlap") {
             console.warn(
@@ -183,17 +209,29 @@ class Scheduler {
 }
 
 const globalForScheduler = globalThis as unknown as {
-  __m9mScheduler?: Scheduler;
+  __m9mSchedulers?: Scheduler[];
+};
+
+const stopSchedulers = () => {
+  for (const scheduler of globalForScheduler.__m9mSchedulers ?? []) {
+    scheduler.stop();
+  }
 };
 
 export const startScheduler = () => {
-  if (!globalForScheduler.__m9mScheduler) {
-    process.once("SIGTERM", () => globalForScheduler.__m9mScheduler?.stop());
+  if (!globalForScheduler.__m9mSchedulers) {
+    process.once("SIGTERM", stopSchedulers);
   }
-  globalForScheduler.__m9mScheduler?.stop();
-  globalForScheduler.__m9mScheduler = new Scheduler();
-  globalForScheduler.__m9mScheduler.start();
+  stopSchedulers();
+  globalForScheduler.__m9mSchedulers = [
+    new Scheduler(loadSchedules, runScheduledSlot),
+    new Scheduler(loadFeeds, runFeedSlot),
+  ];
+  for (const scheduler of globalForScheduler.__m9mSchedulers) scheduler.start();
 };
 
-export const reloadSchedules = () =>
-  globalForScheduler.__m9mScheduler?.reload();
+export const reloadSchedules = () => {
+  for (const scheduler of globalForScheduler.__m9mSchedulers ?? []) {
+    scheduler.reload();
+  }
+};
