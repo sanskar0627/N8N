@@ -12,24 +12,27 @@ export type ServiceResponse = {
   ok: boolean;
   status: number;
   body: Record<string, unknown>;
+  json: unknown;
 };
 
 type ServiceRequest = {
+  method?: "GET" | "POST";
   label: string;
   service: string;
   url: string;
   headers?: Record<string, string>;
-  payload: unknown;
+  payload?: unknown;
   signal?: AbortSignal;
   isRepeatable?: (response: ServiceResponse | null) => boolean;
+  describeNoAnswer?: (error: unknown) => string;
 };
 
 const readJson = async (response: Response) => {
   const { bytes } = await readLimitedBytes(response.body, MAX_RESPONSE_BYTES);
   try {
-    return asRecord(JSON.parse(bytes.toString("utf8")));
+    return JSON.parse(bytes.toString("utf8")) as unknown;
   } catch {
-    return {};
+    return null;
   }
 };
 
@@ -40,7 +43,8 @@ const getRetryAfterMs = (response: Response, body: Record<string, unknown>) =>
       0,
   ) * 1_000;
 
-export const postToService = async ({
+export const callService = async ({
+  method = "POST",
   label,
   service,
   url,
@@ -48,31 +52,31 @@ export const postToService = async ({
   payload,
   signal,
   isRepeatable = () => false,
+  describeNoAnswer = () => `Could not reach ${service}. Try again in a moment.`,
 }: ServiceRequest): Promise<ServiceResponse> => {
   for (let attempt = 1; ; attempt++) {
     const canTryAgain = attempt < MAX_ATTEMPTS && !signal?.aborted;
     let response: Response;
-    let body: Record<string, unknown>;
+    let json: unknown;
     try {
       response = await fetch(url, {
-        method: "POST",
+        method,
         headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify(payload),
+        ...(method === "POST" ? { body: JSON.stringify(payload) } : {}),
         redirect: "manual",
         signal,
       });
-      body = await readJson(response);
-    } catch {
+      json = await readJson(response);
+    } catch (error) {
       if (canTryAgain && isRepeatable(null)) {
         await wait(REPEAT_WAIT_MS * attempt, signal);
         continue;
       }
-      throw new NonRetriableError(
-        `${label}: Could not reach ${service}. Try again in a moment.`,
-      );
+      throw new NonRetriableError(`${label}: ${describeNoAnswer(error)}`);
     }
 
-    const result = { ok: response.ok, status: response.status, body };
+    const body = asRecord(json);
+    const result = { ok: response.ok, status: response.status, body, json };
     const retryAfterMs = getRetryAfterMs(response, body);
     if (
       response.status === 429 &&
@@ -89,4 +93,56 @@ export const postToService = async ({
     }
     return result;
   }
+};
+
+export const postToService = (request: Omit<ServiceRequest, "method">) =>
+  callService({ ...request, method: "POST" });
+
+export const getFromService = (
+  request: Omit<ServiceRequest, "method" | "payload" | "isRepeatable">,
+) =>
+  callService({
+    ...request,
+    method: "GET",
+    isRepeatable: (response) => response === null || response.status >= 500,
+  });
+
+const CREATE_TIMEOUT_MS = 45_000;
+
+const NEVER_SENT_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+const wasNeverSent = (error: unknown) =>
+  error instanceof Error &&
+  NEVER_SENT_CODES.has(String(asRecord(error.cause).code));
+
+export const createInService = async ({
+  thing,
+  whereToLook,
+  signal,
+  ...request
+}: Omit<ServiceRequest, "method" | "isRepeatable" | "describeNoAnswer"> & {
+  thing: string;
+  whereToLook: string;
+}): Promise<ServiceResponse> => {
+  const { label, service } = request;
+  const unconfirmed = `${service} did not confirm that the ${thing} was created. It may be there already, so check ${whereToLook} before you run this again.`;
+  const timeout = AbortSignal.timeout(CREATE_TIMEOUT_MS);
+
+  const response = await postToService({
+    ...request,
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    describeNoAnswer: (error) =>
+      wasNeverSent(error)
+        ? `Could not reach ${service}, so nothing was created. Try again in a moment.`
+        : unconfirmed,
+  });
+  if (response.status >= 500) {
+    throw new NonRetriableError(`${label}: ${unconfirmed}`);
+  }
+  return response;
 };

@@ -2,7 +2,7 @@ import Handlebars from "handlebars";
 import { NonRetriableError } from "inngest";
 import {
   assertReasonableTemplate,
-  separateClosingBrace,
+  prepareTemplate,
   TemplateError,
 } from "@/features/executions/lib/template-variables";
 import type { WorkflowContext } from "@/features/executions/types";
@@ -116,7 +116,7 @@ const getCompiledTemplate = (template: string) => {
   }
 
   const compiled = templateEngine.compile(
-    printValuesAsText(templateEngine.parse(separateClosingBrace(template))),
+    printValuesAsText(templateEngine.parse(prepareTemplate(template))),
     { noEscape: true },
   );
   if (template.length > MAX_CACHED_TEMPLATE_LENGTH) {

@@ -1,4 +1,5 @@
 import Handlebars from "handlebars";
+import { STEP_NAME_FIELD } from "@/features/editor/lib/step-name";
 import type { WorkflowContext } from "@/features/executions/types";
 
 type AstNode = {
@@ -52,6 +53,23 @@ export const assertReasonableTemplate = (template: string) => {
 
 export const separateClosingBrace = (template: string) =>
   template.replace(/(?<!\{)(\{\{[^{}]*\}\})(?=\})/g, "$1 ");
+
+const QUOTED_OR_PATH = /"[^"]*"|'[^']*'|(?:\[[^\]]*\]|[^\s"'(){}[\]=~|#&^])+/g;
+const SEGMENT = /\[[^\]]*\]|\.(\d+)(?=[./]|$)/g;
+
+const bracketListPositions = (template: string) =>
+  template.replace(/\{\{[^{}]*\}\}/g, (expression) =>
+    expression.replace(QUOTED_OR_PATH, (token) =>
+      /^["'\d-]/.test(token)
+        ? token
+        : token.replace(SEGMENT, (segment, position?: string) =>
+            position === undefined ? segment : `.[${position}]`,
+          ),
+    ),
+  );
+
+export const prepareTemplate = (template: string) =>
+  separateClosingBrace(bracketListPositions(template));
 
 export const collectTemplateReferences = (
   template: string,
@@ -154,7 +172,7 @@ export const collectTemplateReferences = (
   };
 
   visit(
-    Handlebars.parse(separateClosingBrace(template)) as unknown as AstNode,
+    Handlebars.parse(prepareTemplate(template)) as unknown as AstNode,
     [],
     false,
   );
@@ -175,6 +193,7 @@ export const collectNodeTemplates = (
   data: Record<string, unknown>,
 ): string[] => {
   const templates: string[] = [];
+  const { [STEP_NAME_FIELD]: _stepName, ...settings } = data;
 
   const search = (value: unknown): void => {
     if (typeof value === "string") {
@@ -191,7 +210,7 @@ export const collectNodeTemplates = (
   const ignoresBody =
     typeof data.method === "string" &&
     !["POST", "PUT", "PATCH"].includes(data.method);
-  search(ignoresBody ? { ...data, body: undefined } : data);
+  search(ignoresBody ? { ...settings, body: undefined } : settings);
   return templates;
 };
 

@@ -31,7 +31,7 @@ const describeFailure = ({ status, body }: ServiceResponse) => {
     return "Telegram did not accept the bot token. Copy it again from @BotFather and update the credential.";
   }
   if (status === 409) {
-    return "This bot already sends its messages to another app, so recent chats can't be listed. Enter the chat ID yourself.";
+    return "This bot already sends its messages to a workflow or another app, so recent chats can't be listed here. To answer whoever wrote to the bot, use {{telegram.chatId}} after a Telegram message trigger. Otherwise enter the chat ID yourself.";
   }
   if (status === 429) {
     return "Telegram is limiting how many messages this bot can send. Try again in a few minutes.";
@@ -56,6 +56,9 @@ const describeFailure = ({ status, body }: ServiceResponse) => {
   }
   if (/not enough rights|administrator rights|write_forbidden/i.test(detail)) {
     return "The bot isn't allowed to post here. Make it an admin of the channel, or let members send messages in the group.";
+  }
+  if (/webhook|resolve host|https url|ip address/i.test(detail)) {
+    return "Telegram can't reach this app. It needs a public address that starts with https.";
   }
   if (status >= 500) {
     return "Telegram is having problems right now. Try again in a few minutes.";
@@ -157,3 +160,45 @@ export const listTelegramChats = async (
     chats: collectTelegramChats(updates),
   };
 };
+
+export const getTelegramBot = async (token: string, signal?: AbortSignal) => {
+  const bot = asRecord(
+    await callTelegram(token, "getMe", {}, { label: "Telegram", signal }),
+  );
+  return { username: text(bot.username) || null };
+};
+
+export const getTelegramWebhook = async (
+  token: string,
+  signal?: AbortSignal,
+) => {
+  const info = asRecord(
+    await callTelegram(
+      token,
+      "getWebhookInfo",
+      {},
+      { label: "Telegram", signal },
+    ),
+  );
+  return text(info.url);
+};
+
+export const setTelegramWebhook = (
+  token: string,
+  { url, secret }: { url: string; secret: string },
+  signal?: AbortSignal,
+) =>
+  callTelegram(
+    token,
+    "setWebhook",
+    {
+      url,
+      secret_token: secret,
+      allowed_updates: ["message"],
+      drop_pending_updates: true,
+    },
+    { label: "Telegram", signal },
+  );
+
+export const deleteTelegramWebhook = (token: string, signal?: AbortSignal) =>
+  callTelegram(token, "deleteWebhook", {}, { label: "Telegram", signal });

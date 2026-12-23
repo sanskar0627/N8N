@@ -1,3 +1,8 @@
+import {
+  FALSE_WORDS,
+  parseNumber,
+  TRUE_WORDS,
+} from "@/features/executions/lib/plain-values";
 import { asRecord } from "@/features/executions/lib/record";
 import { resolveTemplate } from "@/features/executions/lib/template";
 import {
@@ -6,6 +11,7 @@ import {
 } from "@/features/executions/lib/template-variables";
 import {
   describeMissingValue,
+  getWarningLabel,
   readPath,
 } from "@/features/executions/lib/template-warnings";
 import type { WorkflowContext } from "@/features/executions/types";
@@ -17,11 +23,7 @@ import {
 } from "./config";
 
 const SINGLE_VALUE = /^\{\{\{?\s*(?:json\s+)?[^\s{}]+\s*\}?\}\}$/;
-const PLAIN_NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d{1,3})?$/i;
-const GROUPED_NUMBER = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/;
 const MAX_EXACT_DIGITS = 15;
-const TRUE_WORDS = new Set(["true", "yes", "y", "on", "1"]);
-const FALSE_WORDS = new Set(["false", "no", "n", "off", "0", ""]);
 
 const toText = (value: unknown): string => {
   if (value === undefined || value === null) return "";
@@ -50,11 +52,6 @@ const resolveValue = (
       ? toText(readPath(context, path))
       : resolveTemplate(template, context, field)
   ).trim();
-};
-
-const parseNumber = (value: string) => {
-  if (PLAIN_NUMBER.test(value)) return Number(value);
-  return GROUPED_NUMBER.test(value) ? Number(value.replaceAll(",", "")) : null;
 };
 
 const LEADING_ZERO = /^[+-]?0\d/;
@@ -147,8 +144,7 @@ export const findConditionWarnings = (
   skippedNames: readonly string[] = [],
 ): string[] => {
   const data = asRecord(node.data);
-  const label =
-    typeof data.variableName === "string" ? data.variableName : "Condition";
+  const label = getWarningLabel(node, "Condition");
   const warnings = new Set<string>();
 
   for (const rule of readConditionRules(data.rules)) {

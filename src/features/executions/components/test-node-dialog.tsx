@@ -23,6 +23,7 @@ import {
   lowerFirst,
 } from "@/features/editor/lib/node-catalog";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
+import { getStepLabel } from "@/features/editor/lib/step-name";
 import {
   buildContextFromVariables,
   extractTemplateVariables,
@@ -52,7 +53,7 @@ export const TestNodeDialog = ({ node, onClose }: StepDialogProps) => {
   const [result, setResult] = useState<TestResult>({ status: "idle" });
 
   const definition = getNodeDefinition(node.type);
-  const label = definition?.label ?? "Step";
+  const label = getStepLabel(node);
   const setupProblem = getSetupProblem(node.type, node.data);
   const isRunning = result.status === "running";
 

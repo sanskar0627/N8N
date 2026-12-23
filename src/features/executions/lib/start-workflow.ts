@@ -71,6 +71,7 @@ export const startTriggeredWorkflow = async (
       const message = await finishExecution(executionId, {
         context: options.initialData,
         error,
+        hops: options.hops,
       });
       publishRunFinished(workflowId, executionId, "FAILED", message);
     }

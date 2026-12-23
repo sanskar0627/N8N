@@ -2,7 +2,10 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
 import { redactExecutionOutput } from "@/features/executions/lib/redact-execution-output";
-import { getStepResults } from "@/features/executions/lib/step-results";
+import {
+  getStepResults,
+  orderWrittenValues,
+} from "@/features/executions/lib/step-results";
 import { EXECUTION_STATUS_FILTERS } from "@/features/executions/params";
 import prisma from "@/lib/db";
 import { containsText, listInput } from "@/lib/list-input";
@@ -65,7 +68,10 @@ export const executionsRouter = createTRPCRouter({
 
       return {
         ...execution,
-        output: redactExecutionOutput(execution.output),
+        output: orderWrittenValues(
+          redactExecutionOutput(execution.output),
+          graph?.nodes ?? [],
+        ),
         isWorkflowChanged,
         steps: graph
           ? getStepResults(graph.nodes, graph.connection, {

@@ -20,6 +20,12 @@ export const EVENT_TRIGGER_TYPES: string[] = [
   NodeType.WEBHOOK_TRIGGER,
   NodeType.SCHEDULE_TRIGGER,
   NodeType.GITHUB_TRIGGER,
+  NodeType.TELEGRAM_TRIGGER,
+  NodeType.RSS_TRIGGER,
+  NodeType.GITLAB_TRIGGER,
+  NodeType.SHOPIFY_TRIGGER,
+  NodeType.TYPEFORM_TRIGGER,
+  NodeType.WORKFLOW_FAILED_TRIGGER,
 ];
 
 const findStartIds = (nodes: PlanNode[], startNodeId?: string) => {

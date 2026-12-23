@@ -2,6 +2,15 @@ import {
   getNodeDefinition,
   isTriggerType,
 } from "@/features/editor/lib/node-catalog";
+import {
+  isAiNodeType,
+  JSON_OUTPUT_FIELD,
+} from "@/features/executions/components/ai-node/config";
+import { SET_DATA_CONFIG } from "@/features/executions/components/set-data/config";
+import {
+  describeSeconds,
+  WAIT_CONFIG,
+} from "@/features/executions/components/wait/config";
 import { hasBranches } from "@/features/executions/lib/branches";
 import { asRecord } from "@/features/executions/lib/record";
 import { NodeType } from "@/generated/prisma/enums";
@@ -28,6 +37,17 @@ export const getMainValue = (type: string | null, value: unknown): unknown => {
   if (isTriggerType(type) && "raw" in record) {
     const { raw, ...fields } = record;
     return { ...fields, raw };
+  }
+
+  if (type === NodeType.SET_DATA) {
+    const { [SET_DATA_CONFIG.textField]: text, ...others } = record;
+    return typeof text === "string" && Object.keys(others).length === 0
+      ? text
+      : value;
+  }
+  if (getNodeDefinition(type)?.group === "app") return value;
+  if (type && isAiNodeType(type) && JSON_OUTPUT_FIELD in record) {
+    return record[JSON_OUTPUT_FIELD];
   }
 
   const field = getNodeDefinition(type)?.outputs[0]?.path;
@@ -93,12 +113,48 @@ const summarizeTrigger = (
       );
     case NodeType.GITHUB_TRIGGER:
       return joinPresent([record.title, record.repo], ", ");
+    case NodeType.GITLAB_TRIGGER:
+      return joinPresent([record.title, record.project], ", ");
+    case NodeType.TELEGRAM_TRIGGER:
+      return joinPresent([record.from, record.text || record.kind], ": ");
+    case NodeType.RSS_TRIGGER:
+      return joinPresent([record.title, record.feedTitle], ", ");
+    case NodeType.SHOPIFY_TRIGGER:
+      return joinPresent([record.title, record.price], ", ");
+    case NodeType.TYPEFORM_TRIGGER:
+      return listScalars(record.answers, 6).join(", ");
+    case NodeType.WORKFLOW_FAILED_TRIGGER:
+      return joinPresent([record.workflowName, record.error], ": ");
     case NodeType.GOOGLE_FORM_TRIGGER:
       return listScalars(record.responses, 6).join(", ");
     case NodeType.WEBHOOK_TRIGGER:
       return record.body ? previewValue(record.body) : "";
     case NodeType.SCHEDULE_TRIGGER:
       return joinPresent([record.weekday, record.date, record.time], " ");
+    default:
+      return "";
+  }
+};
+
+const summarizeAction = (
+  type: string | null,
+  record: Record<string, unknown>,
+): string => {
+  switch (type) {
+    case NodeType.WAIT:
+      return `Waited ${describeSeconds(record[WAIT_CONFIG.outputField])}`;
+    case NodeType.GITHUB_ISSUE:
+      return joinPresent(
+        [
+          `Created issue${record.issueNumber ? ` #${record.issueNumber}` : ""}`,
+          record.issueTitle,
+        ],
+        ": ",
+      );
+    case NodeType.NOTION:
+      return joinPresent(["Added a page", record.pageTitle], ": ");
+    case NodeType.AIRTABLE:
+      return "Added a record";
     default:
       return "";
   }
@@ -116,11 +172,14 @@ export const summarizeStepValue = (
   if ("httpResponse" in record && record.ok === false) {
     return `Didn't work, but the run went on: ${shorten(String(record.error))}`;
   }
-  const preview = summarizeTrigger(type, record) || previewValue(main);
+  const preview =
+    summarizeTrigger(type, record) ||
+    summarizeAction(type, record) ||
+    previewValue(main);
   return "httpResponse" in record && typeof record.status === "number"
     ? `Answered with status ${record.status}: ${preview}`
     : preview;
 };
 
 export const withoutStepPrefix = (error: string) =>
-  error.replace(/^[\w ]{1,30} (?:node|step): /i, "");
+  error.replace(/^(?:"[^"]{1,60}"|[\w ]{1,30}) (?:node|step): /i, "");

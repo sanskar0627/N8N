@@ -1,7 +1,10 @@
 import { NonRetriableError } from "inngest";
 import { hydrateNodeData } from "@/features/credentials/lib/hydrate-ai-node-data";
+import { getStepName } from "@/features/editor/lib/step-name";
 import { getExecutor } from "@/features/executions/lib/executor-registry";
 import { asRecord } from "@/features/executions/lib/record";
+import { addStepName } from "@/features/executions/lib/step-error-name";
+import { wait } from "@/features/executions/lib/webhook-message";
 import type { StepTools, WorkflowContext } from "@/features/executions/types";
 import type { NodeType } from "@/generated/prisma/enums";
 
@@ -32,9 +35,11 @@ export const withTimeout = async <T>(
   }
 };
 
-const inlineStep = {
-  run: async <T>(_id: string, fn: () => Promise<T> | T) => await fn(),
-} as unknown as StepTools;
+const createInlineStep = (signal: AbortSignal) =>
+  ({
+    run: async <T>(_id: string, fn: () => Promise<T> | T) => await fn(),
+    sleep: (_id: string, milliseconds: number) => wait(milliseconds, signal),
+  }) as unknown as StepTools;
 
 type RunNodeParams = {
   node: { id: string; type: string; data?: unknown };
@@ -59,7 +64,9 @@ export const runNode = async ({
 }: RunNodeParams): Promise<WorkflowContext> => {
   const controller = new AbortController();
   const { variableName } = asRecord(node.data);
-  const label = variableName ? `The "${variableName}" step` : undefined;
+  const stepName = getStepName(node);
+  const shownName = stepName || variableName;
+  const label = shownName ? `The "${shownName}" step` : undefined;
   const execute = async (tools: StepTools) =>
     getExecutor(node.type as NodeType)({
       data: await hydrateNodeData({
@@ -77,13 +84,25 @@ export const runNode = async ({
       hops,
     });
 
-  if (!step) {
-    return withTimeout(() => execute(inlineStep), controller, timeoutMs, label);
-  }
+  const timedStep = step
+    ? ({
+        run: (id: string, fn: () => Promise<unknown>) =>
+          step.run(id, () => withTimeout(fn, controller, timeoutMs, label)),
+        sleep: (id: string, milliseconds: number) =>
+          step.sleep(id, milliseconds),
+      } as unknown as StepTools)
+    : null;
 
-  const timedStep = {
-    run: (id: string, fn: () => Promise<unknown>) =>
-      step.run(id, () => withTimeout(fn, controller, timeoutMs, label)),
-  } as unknown as StepTools;
-  return execute(timedStep);
+  try {
+    return await (timedStep
+      ? execute(timedStep)
+      : withTimeout(
+          () => execute(createInlineStep(controller.signal)),
+          controller,
+          timeoutMs,
+          label,
+        ));
+  } catch (error) {
+    throw addStepName(error, stepName);
+  }
 };

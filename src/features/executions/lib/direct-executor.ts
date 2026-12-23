@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { NonRetriableError } from "inngest";
+import { describeFailedStep } from "@/features/executions/lib/announce-failure";
 import { createBranchTracker } from "@/features/executions/lib/branch-tracker";
 import { toUserErrorMessage } from "@/features/executions/lib/execution-errors";
 import {
@@ -124,6 +125,8 @@ const runPlan = async ({
         warnings,
         skipped: branches.getSkippedNames(),
         error,
+        failedStep: describeFailedStep(node),
+        hops: options.hops,
       });
       publishRunFinished(workflowId, executionId, "FAILED", message);
       return;

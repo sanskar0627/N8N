@@ -1,4 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
+import { announceFailure } from "@/features/executions/lib/announce-failure";
 import {
   toStoredErrorStack,
   toUserErrorMessage,
@@ -58,13 +59,15 @@ export const reapAbandonedExecutions = async () => {
   globalForRuns.__m9mLastReapAt = now;
 
   try {
-    const { count } = await prisma.execution.updateMany({
+    const closed = await prisma.execution.updateManyAndReturn({
       where: isAbandonedWhere(),
       data: abandonedData(),
+      select: { id: true },
     });
-    if (count > 0) {
-      console.warn(`[executions] closed ${count} interrupted run(s)`);
+    if (closed.length > 0) {
+      console.warn(`[executions] closed ${closed.length} interrupted run(s)`);
     }
+    for (const { id } of closed) announceFailure({ executionId: id });
   } catch (error) {
     console.error("[executions] cleanup failed:", toUserErrorMessage(error));
   }
@@ -119,11 +122,13 @@ type Outcome = {
   warnings?: string[];
   skipped?: string[];
   error?: unknown;
+  failedStep?: string;
+  hops?: number;
 };
 
 export const finishExecution = async (
   executionId: string,
-  { context, warnings, skipped, error }: Outcome,
+  { context, warnings, skipped, error, failedStep, hops }: Outcome,
 ): Promise<string | undefined> => {
   const message = error === undefined ? undefined : toUserErrorMessage(error);
   const data = {
@@ -155,5 +160,8 @@ export const finishExecution = async (
     await prisma.execution.updateMany({ where, data });
   }
 
+  if (message !== undefined) {
+    announceFailure({ executionId, step: failedStep, hops });
+  }
   return message;
 };

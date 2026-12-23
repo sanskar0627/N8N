@@ -22,6 +22,12 @@ const TRIGGER_VARIABLE_NAMES: Record<string, string> = {
   [NodeType.WEBHOOK_TRIGGER]: "webhook",
   [NodeType.SCHEDULE_TRIGGER]: "schedule",
   [NodeType.GITHUB_TRIGGER]: "github",
+  [NodeType.TELEGRAM_TRIGGER]: "telegram",
+  [NodeType.RSS_TRIGGER]: "rss",
+  [NodeType.GITLAB_TRIGGER]: "gitlab",
+  [NodeType.SHOPIFY_TRIGGER]: "shopify",
+  [NodeType.TYPEFORM_TRIGGER]: "typeform",
+  [NodeType.WORKFLOW_FAILED_TRIGGER]: "failure",
 };
 
 export const getTriggerVariableName = (type: string | null | undefined) =>

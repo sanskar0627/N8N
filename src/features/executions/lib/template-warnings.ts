@@ -1,3 +1,4 @@
+import { getStepName } from "@/features/editor/lib/step-name";
 import { asRecord } from "@/features/executions/lib/record";
 import {
   collectNodeTemplates,
@@ -34,14 +35,20 @@ export const describeMissingValue = (
     ? `{{${formatVariablePath(parts)}}} was left blank because that step was skipped`
     : `{{${formatVariablePath(parts)}}} has no value, so it was left blank`;
 
+export const getWarningLabel = (node: { data?: unknown }, fallback: string) => {
+  const stepName = getStepName(node);
+  if (stepName) return `"${stepName}"`;
+  const { variableName } = asRecord(node.data);
+  return typeof variableName === "string" ? variableName : fallback;
+};
+
 export const findTemplateWarnings = (
   node: { type: string; data?: unknown },
   context: WorkflowContext,
   skippedNames: readonly string[] = [],
 ): string[] => {
   const data = asRecord(node.data);
-  const label =
-    typeof data.variableName === "string" ? data.variableName : node.type;
+  const label = getWarningLabel(node, node.type);
   const warnings = new Set<string>();
 
   for (const template of collectNodeTemplates(data)) {

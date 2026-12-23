@@ -1,7 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ReplyIcon } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   FormControl,
@@ -18,6 +21,7 @@ import { SetupHelp } from "@/features/editor/components/setup-help";
 import { StepForm } from "@/features/editor/components/step-form";
 import { TemplateField } from "@/features/editor/components/template-field";
 import { VariableNameField } from "@/features/editor/components/variable-name-field";
+import { useEditor } from "@/features/editor/context";
 import {
   refineStep,
   type StepDialogProps,
@@ -27,6 +31,8 @@ import { TELEGRAM_CONFIG } from "./config";
 import { FindChat } from "./find-chat";
 import { type TelegramFormValues, telegramFormSchema } from "./schema";
 
+const ANSWER_CHAT = "{{telegram.chatId}}";
+
 export const TelegramDialog = ({
   node,
   groups,
@@ -35,6 +41,17 @@ export const TelegramDialog = ({
   onClose,
 }: StepDialogProps) => {
   const data = node.data as Partial<TelegramFormValues>;
+  const canAnswer = groups.some(({ variables }) =>
+    variables.some(({ token }) => token === ANSWER_CHAT),
+  );
+  const { getCanvas } = useEditor();
+  const [answeringBot] = useState(() =>
+    getCanvas()
+      .nodes.filter(({ type }) => type === NodeType.TELEGRAM_TRIGGER)
+      .filter(({ id }) => groups.some(({ nodeId }) => nodeId === id))
+      .map((trigger) => trigger.data.credentialId)
+      .find((id) => typeof id === "string"),
+  );
   const form = useForm<TelegramFormValues>({
     resolver: zodResolver(
       telegramFormSchema.superRefine(
@@ -43,13 +60,20 @@ export const TelegramDialog = ({
     ),
     defaultValues: {
       variableName: defaultVariableName,
-      credentialId: data.credentialId ?? "",
-      chatId: data.chatId ?? "",
+      credentialId: data.credentialId ?? answeringBot ?? "",
+      chatId: data.chatId || (canAnswer ? ANSWER_CHAT : ""),
       content: data.content ?? "",
       hidePreview: data.hidePreview === true,
     },
   });
   const credentialId = form.watch("credentialId");
+  const isAnswer = canAnswer && form.watch("chatId").trim() === ANSWER_CHAT;
+
+  const setChat = (chatId: string) =>
+    form.setValue("chatId", chatId, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
 
   return (
     <StepForm
@@ -80,19 +104,31 @@ export const TelegramDialog = ({
           label="Send to (chat ID)"
           placeholder="123456789"
           groups={groups}
-          description="Send your bot a message in Telegram, then click Find my chat. For a public channel you can also type @channelname."
-        />
-        <FindChat
-          key={credentialId}
-          credentialId={credentialId}
-          selectedId={form.watch("chatId")}
-          onSelect={(chatId) =>
-            form.setValue("chatId", chatId, {
-              shouldDirty: true,
-              shouldValidate: true,
-            })
+          description={
+            isAnswer
+              ? "Answers whoever wrote to your bot. To write to someone else, replace this with their chat ID."
+              : "Send your bot a message in Telegram, then click Find my chat. For a public channel you can also type @channelname."
           }
         />
+        {canAnswer && !isAnswer && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setChat(ANSWER_CHAT)}
+          >
+            <ReplyIcon aria-hidden />
+            Answer whoever wrote
+          </Button>
+        )}
+        {!isAnswer && (
+          <FindChat
+            key={credentialId}
+            credentialId={credentialId}
+            selectedId={form.watch("chatId")}
+            onSelect={setChat}
+          />
+        )}
       </div>
 
       <TemplateField

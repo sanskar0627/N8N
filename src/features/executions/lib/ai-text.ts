@@ -1,7 +1,17 @@
-import { APICallError, generateText, type LanguageModel, RetryError } from "ai";
+import { generateText } from "ai";
 import { NonRetriableError } from "inngest";
+import { parseJsonAnswer } from "@/features/ai/lib/json-answer";
+import { AI_PROVIDERS } from "@/features/ai/providers";
+import { createAiModel } from "@/features/ai/server/create-model";
+import { describeAiError } from "@/features/ai/server/describe-error";
+import {
+  type AiNodeType,
+  getAiNodeConfig,
+  getDefaultModel,
+  JSON_OUTPUT_FIELD,
+  resolveAiProvider,
+} from "@/features/executions/components/ai-node/config";
 import { getGeneratedText } from "@/features/executions/lib/generated-text";
-import { redactSecretsInText } from "@/features/executions/lib/redact-execution-output";
 import { nodeStepId } from "@/features/executions/lib/step-id";
 import { resolveTemplate } from "@/features/executions/lib/template";
 import { describeMissingVariables } from "@/features/executions/lib/template-warnings";
@@ -9,125 +19,118 @@ import type { NodeExecutor } from "@/features/executions/types";
 
 export type AiNodeExecutorData = {
   variableName?: string;
+  provider?: string;
   apiKey?: string;
   model?: string;
   systemPrompt?: string;
   userPrompt?: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  answerAsJson?: boolean;
 };
 
-type AiProvider = {
-  label: string;
-  stepName: string;
-  outputField: string;
-  defaultModel: string;
-  createModel: (apiKey: string, model: string) => LanguageModel;
+type Generated = Awaited<ReturnType<typeof generateText>>;
+
+const JSON_INSTRUCTION =
+  "Reply with one valid JSON object or array and nothing else. No explanation and no code fences.";
+
+const numberOrNothing = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const describeEmptyAnswer = (
+  finishReason: Generated["finishReason"],
+  provider: string,
+) => {
+  const reason = `finish reason: ${finishReason}`;
+  if (finishReason === "content-filter") {
+    return `${provider} blocked the answer because of its content rules. Change the prompt and try again (${reason})`;
+  }
+  if (finishReason === "length") {
+    return `The answer was cut off before it began. Raise Longest answer under More options (${reason})`;
+  }
+  return `The model returned no text (${reason})`;
 };
 
-const withDetail = (summary: string, detail: string) =>
-  detail ? `${summary} (${detail})` : summary;
+const describeBadJson = (
+  text: string,
+  finishReason: Generated["finishReason"],
+) =>
+  finishReason === "length"
+    ? "The JSON answer was cut off. Raise Longest answer under More options"
+    : `The answer is not valid JSON. Say in the prompt which fields you want, or turn off Answer as JSON. It started with: ${text.trim().replace(/\s+/g, " ").slice(0, 120).toWellFormed()}`;
 
-export const describeAiError = (
-  error: unknown,
-  { model, apiKey }: { model: string; apiKey: string },
-): string => {
-  const cause = RetryError.isInstance(error) ? error.lastError : error;
-  if (!APICallError.isInstance(cause)) {
-    return cause instanceof Error && cause.message
-      ? redactSecretsInText(cause.message.replaceAll(apiKey, "[redacted]"))
-      : "The request failed";
-  }
+export const createAiExecutor = (
+  type: AiNodeType,
+): NodeExecutor<AiNodeExecutorData> => {
+  const { name, outputField } = getAiNodeConfig(type);
+  const label = `${name} step`;
+  const fail = (message: string, cause?: unknown) =>
+    new NonRetriableError(`${label}: ${message}`, { cause });
 
-  const detail = redactSecretsInText(
-    cause.message.replaceAll(apiKey, "[redacted]"),
-  )
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/\.$/, "")
-    .slice(0, 300);
-  const status = cause.statusCode;
-
-  if (status === 401 || status === 403 || /api[ _-]?key/i.test(detail)) {
-    return withDetail(
-      "The provider rejected the API key. Check the credential used by this step",
-      detail,
-    );
-  }
-  if (status === 402) {
-    return withDetail("The provider account is out of credit", detail);
-  }
-  if (status === 404) {
-    return withDetail(`Model "${model}" is not available`, detail);
-  }
-  if (status === 429) {
-    return withDetail(
-      "The provider's rate limit or quota was reached. Try again later",
-      detail,
-    );
-  }
-  if (status !== undefined && status >= 500) {
-    return withDetail(
-      `The provider is having problems (status ${status}). Try again later`,
-      detail,
-    );
-  }
-  return detail || "The request failed";
-};
-
-export const createAiExecutor =
-  ({
-    label,
-    stepName,
-    outputField,
-    defaultModel,
-    createModel,
-  }: AiProvider): NodeExecutor<AiNodeExecutorData> =>
-  async ({ data, nodeId, context, step, signal }) => {
+  return async ({ data, nodeId, context, step, signal }) => {
     const { variableName, apiKey } = data;
-    if (!variableName) {
-      throw new NonRetriableError(`${label}: Add a variable name`);
-    }
-    if (!apiKey) {
-      throw new NonRetriableError(`${label}: Add a credential`);
-    }
-    if (!data.userPrompt) {
-      throw new NonRetriableError(`${label}: Add a prompt`);
-    }
+    const provider = resolveAiProvider(type, data);
+    if (!variableName) throw fail("Add a variable name");
+    if (!provider) throw fail("Choose what to connect through");
+    if (!apiKey) throw fail("Add a credential");
+    if (!data.userPrompt) throw fail("Add a prompt");
 
-    const model = data.model || defaultModel;
-    const system = data.systemPrompt
+    const { name: providerName, maxTemperature } = AI_PROVIDERS[provider];
+    const model = data.model || getDefaultModel(type, provider);
+    const answerAsJson = data.answerAsJson === true;
+    const instructions = data.systemPrompt
       ? resolveTemplate(data.systemPrompt, context, "system prompt")
       : "You are a helpful assistant.";
     const prompt = resolveTemplate(data.userPrompt, context, "user prompt");
     if (!prompt.trim()) {
-      throw new NonRetriableError(
-        `${label}: The prompt is empty.${describeMissingVariables(data.userPrompt, context)}`,
+      throw fail(
+        `The prompt is empty.${describeMissingVariables(data.userPrompt, context)}`,
       );
     }
+    const temperature = numberOrNothing(data.temperature);
 
-    const text = await step.run(nodeStepId(stepName, nodeId), async () => {
-      let result: Awaited<ReturnType<typeof generateText>>;
-      try {
-        result = await generateText({
-          model: createModel(apiKey, model),
-          system,
-          prompt,
-          abortSignal: signal,
-        });
-      } catch (error) {
-        throw new NonRetriableError(
-          `${label}: ${describeAiError(error, { model, apiKey })}`,
-          { cause: error },
-        );
-      }
+    const text = await step.run(
+      nodeStepId(`${type.toLowerCase()}-generate-text`, nodeId),
+      async () => {
+        let result: Generated;
+        try {
+          result = await generateText({
+            model: createAiModel({ provider, apiKey, model, answerAsJson }),
+            system: answerAsJson
+              ? `${instructions}\n\n${JSON_INSTRUCTION}`
+              : instructions,
+            prompt,
+            temperature:
+              temperature === undefined
+                ? undefined
+                : Math.min(temperature, maxTemperature),
+            maxOutputTokens: numberOrNothing(data.maxOutputTokens),
+            abortSignal: signal,
+          });
+        } catch (error) {
+          throw fail(
+            describeAiError(error, { model, apiKey, provider: providerName }),
+            error,
+          );
+        }
 
-      const generated = getGeneratedText(result);
-      if (!generated.trim()) {
-        throw new NonRetriableError(
-          `${label}: The model returned no text (finish reason: ${result.finishReason})`,
-        );
-      }
-      return generated;
-    });
+        const generated = getGeneratedText(result);
+        if (!generated.trim()) {
+          throw fail(describeEmptyAnswer(result.finishReason, providerName));
+        }
+        if (answerAsJson && !parseJsonAnswer(generated)) {
+          throw fail(describeBadJson(generated, result.finishReason));
+        }
+        return generated;
+      },
+    );
 
-    return { ...context, [variableName]: { [outputField]: text } };
+    return {
+      ...context,
+      [variableName]: {
+        [outputField]: text,
+        ...(answerAsJson ? { [JSON_OUTPUT_FIELD]: parseJsonAnswer(text) } : {}),
+      },
+    };
   };
+};

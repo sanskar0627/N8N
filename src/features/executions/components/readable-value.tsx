@@ -16,6 +16,9 @@ const toLabel = (key: string) => {
 
 const isMarkup = (text: string) => /^\s*<[!a-z]/i.test(text);
 
+const isWebAddress = (text: string) =>
+  text.length <= 2_000 && /^https?:\/\/[^\s"<>]+$/.test(text);
+
 const Text = ({ children }: { children: string }) => {
   const isCut = children.length > MAX_TEXT;
   return (
@@ -49,7 +52,20 @@ export const ReadableValue = ({
   depth?: number;
 }) => {
   if (value === null || value === undefined || value === "") return <Nothing />;
-  if (typeof value === "string") return <Text>{value}</Text>;
+  if (typeof value === "string") {
+    return isWebAddress(value) ? (
+      <a
+        href={value}
+        target="_blank"
+        rel="noreferrer"
+        className="break-all underline underline-offset-2 hover:no-underline"
+      >
+        {value}
+      </a>
+    ) : (
+      <Text>{value}</Text>
+    );
+  }
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value !== "object") return String(value);
 

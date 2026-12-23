@@ -23,6 +23,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  FREE_RUN_HISTORY_DAYS,
+  PRO_RUN_HISTORY_DAYS,
+} from "@/config/constants";
+import { useHasActiveSubscription } from "@/features/subscriptions/hooks/use-subscription";
 import type { ExecutionStatus } from "@/generated/prisma/enums";
 import { useEntitySearch } from "@/hooks/use-entity-search";
 import { usePageCorrection } from "@/hooks/use-page-correction";
@@ -133,10 +138,17 @@ export const ExecutionsList = () => {
   );
 };
 
+const useRunHistoryNote = () => {
+  const { isPro, isFreePlan } = useHasActiveSubscription();
+  if (isPro) return `Runs are kept for ${PRO_RUN_HISTORY_DAYS} days.`;
+  if (isFreePlan) return `Runs are kept for ${FREE_RUN_HISTORY_DAYS} days.`;
+  return `Runs are kept for ${FREE_RUN_HISTORY_DAYS} days, or ${PRO_RUN_HISTORY_DAYS} on Pro.`;
+};
+
 export const ExecutionsHeader = () => (
   <EntityHeader
     title="Runs"
-    description="See what each workflow did, and what went wrong"
+    description={`See what each workflow did, and what went wrong. ${useRunHistoryNote()}`}
   />
 );
 

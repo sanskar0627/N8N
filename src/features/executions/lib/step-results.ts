@@ -1,7 +1,6 @@
-import {
-  getNodeLabel,
-  isTriggerType,
-} from "@/features/editor/lib/node-catalog";
+import { isTriggerType } from "@/features/editor/lib/node-catalog";
+import { getStepLabel } from "@/features/editor/lib/step-name";
+import { readSetData } from "@/features/executions/components/set-data/config";
 import { asRecord } from "@/features/executions/lib/record";
 import type {
   StepResult,
@@ -12,7 +11,7 @@ import {
   buildExecutionPlan,
   type PlanConnection,
 } from "@/features/executions/lib/workflow-plan";
-import type { ExecutionStatus } from "@/generated/prisma/enums";
+import { type ExecutionStatus, NodeType } from "@/generated/prisma/enums";
 
 type RunNode = { id: string; type: string; data: unknown };
 
@@ -46,6 +45,26 @@ const orderNodes = (
       return name !== null && name in output;
     });
   }
+};
+
+export const orderWrittenValues = (output: unknown, nodes: RunNode[]) => {
+  const values = asRecord(output);
+  const ordered = { ...values };
+  for (const node of nodes) {
+    const name = getResultName(node);
+    if (node.type !== NodeType.SET_DATA || !name || !(name in values)) continue;
+    const value = values[name];
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+
+    const record = asRecord(value);
+    const written = readSetData(asRecord(node.data)).fields.flatMap((field) =>
+      Object.hasOwn(record, field.name)
+        ? [[field.name, record[field.name]]]
+        : [],
+    );
+    ordered[name] = { ...Object.fromEntries(written), ...record };
+  }
+  return output && typeof output === "object" ? ordered : output;
 };
 
 export const getStepResults = (
@@ -82,7 +101,7 @@ export const getStepResults = (
     return {
       key: node.id,
       type: node.type,
-      label: getNodeLabel(node.type),
+      label: getStepLabel(node),
       name,
       status: result,
       hasValue,
