@@ -57,6 +57,15 @@ const fitViewOptions: FitViewOptions = {
 };
 const initialFitViewOptions = { ...fitViewOptions, minZoom: 0.6 };
 
+const START_MARGIN = 48;
+
+const showFirstStep = (flow: ReactFlowInstance<Node, Edge>) => {
+  const { x, y, zoom } = flow.getViewport();
+  const { x: firstX } = flow.getNodesBounds(flow.getNodes());
+  if (x + firstX * zoom >= START_MARGIN) return;
+  flow.setViewport({ x: START_MARGIN - firstX * zoom, y, zoom });
+};
+
 const isPlainStepClick = (event: ReactMouseEvent) => {
   if (event.shiftKey || event.metaKey || event.ctrlKey) return false;
   const target = event.target instanceof Element ? event.target : null;
@@ -167,6 +176,7 @@ export const EditorCanvas = ({
         onSelectionDragStop={onDragStop}
         onInit={(instance) => {
           flowRef.current = instance;
+          requestAnimationFrame(() => showFirstStep(instance));
         }}
         nodeTypes={nodeComponents}
         edgeTypes={edgeTypes}

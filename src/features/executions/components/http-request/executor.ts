@@ -20,6 +20,20 @@ import { resolveTemplate } from "@/features/executions/lib/template";
 import type { NodeExecutor } from "@/features/executions/types";
 import { markWorkflowCall } from "@/features/triggers/lib/loop-guard";
 
+const STATUS_MEANINGS: Record<number, string> = {
+  401: "sign-in or an API key is needed",
+  403: "access was refused",
+  404: "nothing was found at this address",
+  429: "too many requests, try again later",
+};
+
+const explainStatus = (status: number) => {
+  const meaning =
+    STATUS_MEANINGS[status] ??
+    (status >= 500 ? "the service is having problems" : "");
+  return meaning ? ` (${meaning})` : "";
+};
+
 const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type HttpMethod = (typeof HTTP_METHODS)[number];
 
@@ -267,7 +281,7 @@ const request = async (
   if (status < 200 || status > 299) {
     const reason = await readErrorMessage(response);
     throw failRequest(
-      `Request failed with status ${status}${reason ? `: ${reason}` : ""}`,
+      `Request failed with status ${status}${explainStatus(status)}${reason ? `: ${reason}` : ""}`,
       { status },
     );
   }

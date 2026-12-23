@@ -121,3 +121,28 @@ test("sums up what a step returned", () => {
   assert.equal(withoutStepPrefix("Slack Node: Gone"), "Gone");
   assert.equal(withoutStepPrefix("HTTP Request step: Gone"), "Gone");
 });
+
+test("trigger results are summed up in the words people care about", () => {
+  assert.equal(
+    summarizeStepValue(NodeType.STRIPE_TRIGGER, {
+      raw: { id: "cs_1", object: "checkout.session" },
+      amount: 1200,
+      currency: "usd",
+      eventType: "checkout.session.completed",
+    }),
+    "checkout.session.completed, 1200 usd",
+  );
+  assert.equal(
+    summarizeStepValue(NodeType.GOOGLE_FORM_TRIGGER, {
+      raw: {},
+      responses: { Name: "Ada", Message: "Hi" },
+    }),
+    "Name Ada, Message Hi",
+  );
+  assert.deepEqual(
+    Object.keys(
+      getMainValue(NodeType.GITHUB_TRIGGER, { raw: {}, title: "A" }) as object,
+    ),
+    ["title", "raw"],
+  );
+});

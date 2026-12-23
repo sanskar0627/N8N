@@ -135,6 +135,7 @@ export const useRunWorkflow = () => {
         if (!saved.ok) {
           toast.error("Couldn't save, so nothing was run", {
             description: saved.error,
+            duration: 10_000,
           });
           return;
         }
@@ -160,6 +161,7 @@ export const useRunWorkflow = () => {
       } catch (error) {
         toast.error("Couldn't run this workflow", {
           description: error instanceof Error ? error.message : undefined,
+          duration: 10_000,
         });
       } finally {
         isStartingRef.current = false;

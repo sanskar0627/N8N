@@ -24,6 +24,14 @@ import { NodeIcon } from "./node-icon";
 
 const DOUBLE_CLICK_MS = 500;
 
+const focusFirstField = (event: Event) => {
+  const dialog = event.currentTarget;
+  if (!(dialog instanceof HTMLElement)) return;
+  if (dialog.querySelector("form, input, textarea")) return;
+  event.preventDefault();
+  dialog.focus();
+};
+
 interface NodeDialogProps {
   icon: string;
   title: string;
@@ -52,6 +60,7 @@ export const NodeDialog = ({
     <>
       <Dialog open onOpenChange={(open) => !open && requestClose()}>
         <DialogContent
+          onOpenAutoFocus={focusFirstField}
           onPointerDownOutside={(event) => {
             if (performance.now() - openedAt < DOUBLE_CLICK_MS) {
               event.preventDefault();

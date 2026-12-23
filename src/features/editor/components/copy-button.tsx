@@ -31,7 +31,10 @@ export const CopyButton = ({ text, label, ...props }: CopyButtonProps) => {
   return (
     <Button type="button" variant="outline" onClick={copy} {...props}>
       {isCopied ? (
-        <CheckIcon aria-hidden className="text-green-600" />
+        <CheckIcon
+          aria-hidden
+          className={props.variant === "default" ? undefined : "text-green-600"}
+        />
       ) : (
         <CopyIcon aria-hidden />
       )}

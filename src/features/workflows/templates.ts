@@ -206,7 +206,7 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
       message(
         NodeType.SLACK,
         "slackMessage",
-        "You have a new payment!\nAmount in cents: {{stripe.amount}} {{stripe.currency}}",
+        "You have a new payment!\nAmount: {{stripe.price}}",
       ),
     ],
   },
@@ -221,7 +221,7 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
       message(
         NodeType.DISCORD,
         "discordMessage",
-        "A payment failed.\nReason: {{stripe.raw.last_payment_error.message}}\nAmount in cents: {{stripe.amount}} {{stripe.currency}}",
+        "A payment failed.\nReason: {{stripe.raw.last_payment_error.message}}\nAmount: {{stripe.price}}",
       ),
     ],
   },
@@ -234,9 +234,9 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
         allowedEventTypes: ["checkout.session.completed"],
       }),
       condition("isBig", {
-        value: "{{stripe.amount}}",
+        value: "{{stripe.total}}",
         operator: "greater_than",
-        compare: "10000",
+        compare: "100",
       }),
       onBranch(
         "yes",
@@ -244,7 +244,7 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
         message(
           NodeType.SLACK,
           "slackMessage",
-          "A big payment came in!\nAmount in cents: {{stripe.amount}} {{stripe.currency}}",
+          "A big payment came in!\nAmount: {{stripe.price}}",
         ),
       ),
     ],
@@ -368,6 +368,28 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     ],
   },
 ];
+
+const TEMPLATE_GROUPS: { title: string; triggers: NodeType[] }[] = [
+  { title: "Run it yourself", triggers: [NodeType.MANUAL_TRIGGER] },
+  { title: "On a schedule", triggers: [NodeType.SCHEDULE_TRIGGER] },
+  {
+    title: "When someone fills in a form",
+    triggers: [NodeType.GOOGLE_FORM_TRIGGER],
+  },
+  { title: "When a payment happens", triggers: [NodeType.STRIPE_TRIGGER] },
+  {
+    title: "When another app has news",
+    triggers: [NodeType.GITHUB_TRIGGER, NodeType.WEBHOOK_TRIGGER],
+  },
+];
+
+export const getTemplateGroups = () =>
+  TEMPLATE_GROUPS.map(({ title, triggers }) => ({
+    title,
+    templates: WORKFLOW_TEMPLATES.filter(({ steps }) =>
+      triggers.includes(steps[0].type),
+    ),
+  }));
 
 export const findWorkflowTemplate = (id: string) =>
   WORKFLOW_TEMPLATES.find((template) => template.id === id);

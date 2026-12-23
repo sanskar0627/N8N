@@ -19,8 +19,8 @@ export const getCredentialValueProblem = (
   }
   if (isWebhookCredentialType(type) && !isAllowedWebhookUrl(value, type)) {
     return type === CredentialType.DISCORD
-      ? "Enter a valid Discord webhook URL"
-      : "Enter a valid Slack webhook URL";
+      ? "This isn't a Discord webhook URL. It starts with https://discord.com/api/webhooks/"
+      : "This isn't a Slack webhook URL. It starts with https://hooks.slack.com/";
   }
   return null;
 };

@@ -223,3 +223,10 @@
 .react-flow__node.selected #base-node {
   @apply ring-3 ring-muted-foreground/25 shadow-lg;
 }
+
+@media (pointer: coarse) {
+  .react-flow .react-flow__controls-button {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}

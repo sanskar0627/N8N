@@ -16,9 +16,7 @@ import { toast } from "sonner";
 import {
   type CanvasSnapshot,
   getCanvasFingerprint,
-  getLiveData,
   normalizeCanvas,
-  withoutLiveData,
 } from "@/features/editor/lib/canvas-snapshot";
 import {
   clearDraft,
@@ -39,6 +37,7 @@ import {
   redoHistory,
   undoHistory,
 } from "@/features/editor/lib/history";
+import { getLiveData, withoutLiveData } from "@/features/editor/lib/live-data";
 import {
   getNodeDefinition,
   getNodeLabel,

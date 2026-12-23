@@ -5,10 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
-import {
-  getLiveData,
-  withoutLiveData,
-} from "@/features/editor/lib/canvas-snapshot";
+import { getLiveData, withoutLiveData } from "@/features/editor/lib/live-data";
 import { useTRPC } from "@/trpc/client";
 
 export const useSuspenseWorkflow = (id: string) => {

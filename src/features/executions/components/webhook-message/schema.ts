@@ -8,11 +8,11 @@ export const webhookMessageFormSchema = (nodeType: WebhookMessageNodeType) => {
 
   return z.object({
     variableName: variableNameSchema,
-    credentialId: z.string().min(1, "Credential is required"),
+    credentialId: z.string().min(1, "Add a credential or pick one"),
     content: z
       .string()
       .trim()
-      .min(1, "Message content is required")
+      .min(1, "Write a message")
       .max(
         config.contentMax,
         `Message cannot exceed ${config.contentMax} characters`,

@@ -1,9 +1,9 @@
 import type { Edge, Node } from "@xyflow/react";
 import { getBranch } from "@/features/executions/lib/branches";
-import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 import { createEdge, edgeKey } from "./graph";
-import { getNodeLabel } from "./node-catalog";
+import { withoutLiveData } from "./live-data";
+import { getNodeLabel } from "./node-definitions";
 
 export type CanvasSnapshot = { nodes: Node[]; edges: Edge[] };
 
@@ -72,18 +72,6 @@ const stable = (value: unknown): unknown => {
   }
   return value;
 };
-
-const LIVE_DATA_KEYS = [STORED_SECRET_FLAG, "sample", "connectedAt"];
-
-export const getLiveData = (data: Record<string, unknown> | undefined) =>
-  Object.fromEntries(
-    Object.entries(data ?? {}).filter(([key]) => LIVE_DATA_KEYS.includes(key)),
-  );
-
-export const withoutLiveData = (data: Record<string, unknown>) =>
-  Object.fromEntries(
-    Object.entries(data).filter(([key]) => !LIVE_DATA_KEYS.includes(key)),
-  );
 
 const dataCache = new WeakMap<object, string>();
 

@@ -54,7 +54,7 @@ const run = async (endpoint: string, keepGoing?: boolean) => {
 test("a failed request ends the run unless asked to keep going", async () => {
   await assert.rejects(
     run("http://1.1.1.1/down"),
-    /HTTP Request step: Request failed with status 503: Down/,
+    /HTTP Request step: Request failed with status 503 \(the service is having problems\): Down/,
   );
   await assert.rejects(run("http://1.1.1.1/drop"), /closed the connection/);
 
@@ -63,7 +63,8 @@ test("a failed request ends the run unless asked to keep going", async () => {
     ok: false,
     status: 503,
     statusText: "",
-    error: "Request failed with status 503: Down for maintenance",
+    error:
+      "Request failed with status 503 (the service is having problems): Down for maintenance",
     httpResponse: { data: null },
   });
   assert.match(

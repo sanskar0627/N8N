@@ -17,6 +17,7 @@ import {
   CredentialField,
   type CredentialForm,
 } from "@/features/editor/components/credential-field";
+import { SetupHelp } from "@/features/editor/components/setup-help";
 import { StepForm } from "@/features/editor/components/step-form";
 import { TemplateField } from "@/features/editor/components/template-field";
 import { VariableNameField } from "@/features/editor/components/variable-name-field";
@@ -70,12 +71,15 @@ export const AiNodeDialog = ({
       toNodeData={(values) => values}
       onClose={onClose}
     >
-      <CredentialField
-        form={form as unknown as CredentialForm}
-        label={config.credentialLabel}
-        type={config.credentialType}
-        hasStoredSecret={usesStoredSecret}
-      />
+      <div className="space-y-3">
+        <CredentialField
+          form={form as unknown as CredentialForm}
+          label={config.credentialLabel}
+          type={config.credentialType}
+          hasStoredSecret={usesStoredSecret}
+        />
+        <SetupHelp title="How to get a key" steps={config.setupSteps} />
+      </div>
 
       <TemplateField
         control={form.control}
@@ -89,12 +93,12 @@ export const AiNodeDialog = ({
       <TemplateField
         control={form.control}
         name="systemPrompt"
-        label="System prompt"
+        label="Instructions"
         placeholder="You are a helpful assistant."
         multiline
         className="min-h-20"
         groups={groups}
-        description="Optional. Sets the role and tone of the answer."
+        description="Optional. How the AI should behave, such as its role and tone."
       />
 
       <FormField

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type React from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { SecretInput } from "@/components/secret-input";
@@ -38,8 +38,10 @@ import type { PublicCredential } from "@/features/credentials/types";
 import type { CredentialType } from "@/generated/prisma/enums";
 import {
   useCreateCredential,
+  useCredentialsByType,
   useUpdateCredential,
 } from "../hooks/use-credentials";
+import { suggestCredentialName } from "../lib/suggest-name";
 import { getSecretHelp } from "./secret-help";
 
 type CredentialFormValues = z.infer<typeof credentialUpdateFormSchema>;
@@ -67,19 +69,34 @@ export const CredentialForm = ({
   const [isLeaving, setIsLeaving] = useState(false);
   const isPending =
     createCredential.isPending || updateCredential.isPending || isLeaving;
+  const initialType = initialData?.type ?? defaultType ?? CREDENTIAL_TYPES[0];
   const form = useForm<CredentialFormValues>({
     resolver: zodResolver(
       isEditing ? credentialUpdateFormSchema : credentialFormSchema,
     ),
     defaultValues: {
-      name: initialData?.name ?? "",
-      type: initialData?.type ?? defaultType ?? CREDENTIAL_TYPES[0],
+      name: initialData?.name ?? CREDENTIAL_CONFIG[initialType].label,
+      type: initialType,
       value: "",
     },
   });
+  const { dirtyFields } = form.formState;
   const selectedType = form.watch("type");
   const selectedConfig = CREDENTIAL_CONFIG[selectedType];
   const secretHelp = getSecretHelp(selectedType);
+
+  const { data: sameService } = useCredentialsByType(selectedType, !isEditing);
+  const hasOwnName = isEditing || Boolean(dirtyFields.name);
+
+  useEffect(() => {
+    if (hasOwnName) return;
+    form.resetField("name", {
+      defaultValue: suggestCredentialName(
+        selectedConfig.label,
+        sameService?.map(({ name }) => name) ?? [],
+      ),
+    });
+  }, [form, hasOwnName, sameService, selectedConfig.label]);
 
   const handleSuccess = (credential: PublicCredential) => {
     onSuccess?.(credential);
@@ -128,59 +145,40 @@ export const CredentialForm = ({
         autoComplete="off"
         className="space-y-6"
       >
-        <FormField
-          control={form.control}
-          name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Name</FormLabel>
-              <FormControl>
-                <Input
-                  placeholder={`Production ${selectedConfig.label}`}
-                  autoComplete="off"
-                  {...field}
-                />
-              </FormControl>
-              <FormDescription>
-                Only you see this. It helps you pick the right one later.
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={form.control}
-          name="type"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Provider</FormLabel>
-              <Select
-                value={field.value}
-                onValueChange={(type) => {
-                  field.onChange(type);
-                  form.clearErrors("value");
-                }}
-                disabled={isEditing || Boolean(defaultType)}
-              >
-                <FormControl>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select a provider" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  {CREDENTIAL_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {CREDENTIAL_CONFIG[type].label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormDescription>{selectedConfig.description}</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        {!defaultType && (
+          <FormField
+            control={form.control}
+            name="type"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Service</FormLabel>
+                <Select
+                  value={field.value}
+                  onValueChange={(type) => {
+                    field.onChange(type);
+                    form.clearErrors("value");
+                  }}
+                  disabled={isEditing}
+                >
+                  <FormControl>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select a service" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {CREDENTIAL_TYPES.map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {CREDENTIAL_CONFIG[type].label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormDescription>{selectedConfig.description}</FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
 
         <FormField
           control={form.control}
@@ -205,6 +203,27 @@ export const CredentialForm = ({
               <FormDescription>
                 {secretHelp.where} It's encrypted when saved and never shown
                 again.
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="name"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Name</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={selectedConfig.label}
+                  autoComplete="off"
+                  {...field}
+                />
+              </FormControl>
+              <FormDescription>
+                Only you see this. Change it if you have more than one.
               </FormDescription>
               <FormMessage />
             </FormItem>

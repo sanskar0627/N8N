@@ -17,9 +17,9 @@ export const WEBHOOK_MESSAGE_CONFIG = {
     hasUsername: true,
     icon: "/logos/discord.svg",
     setupSteps: [
-      "Open the Discord channel, then Integrations → Webhooks",
+      "In Discord, open your channel's settings, then Integrations, Webhooks",
       "Create a webhook and copy its URL",
-      "Save that URL as a Discord credential",
+      "Add that URL here",
     ],
   },
   [NodeType.SLACK]: {
@@ -30,9 +30,9 @@ export const WEBHOOK_MESSAGE_CONFIG = {
     hasUsername: false,
     icon: "/logos/slack.svg",
     setupSteps: [
-      "Create a Slack incoming webhook or a workflow that starts from a webhook",
-      "Copy the HTTPS webhook URL",
-      "Save that URL as a Slack credential. Incoming webhooks use text; workflow webhooks also receive content",
+      "Open api.slack.com/apps and create an app for your workspace",
+      "Turn on Incoming Webhooks and add one to your channel",
+      "Copy the webhook URL and add it here",
     ],
   },
 } as const;

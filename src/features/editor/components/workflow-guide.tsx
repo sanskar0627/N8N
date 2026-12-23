@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useEditor } from "@/features/editor/context";
 import { getNodeDefinition } from "@/features/editor/lib/node-catalog";
 import {
@@ -137,9 +138,11 @@ const FirstSuccess = ({
   onClose: () => void;
 }) => {
   const trpc = useTRPC();
-  const { data: run } = useQuery(
-    trpc.executions.getOne.queryOptions({ id: executionId }),
-  );
+  const { data } = useQuery({
+    ...trpc.executions.getOne.queryOptions({ id: executionId }),
+    staleTime: 0,
+  });
+  const run = data?.status === "RUNNING" ? undefined : data;
   const output = (run?.output ?? {}) as Record<string, unknown>;
   const steps = (run?.steps ?? []).filter((step) => step.hasValue && step.name);
 
@@ -161,7 +164,13 @@ const FirstSuccess = ({
         </Button>
       }
     >
-      <ul className="space-y-2 px-3 py-2.5">
+      <ul aria-busy={!run} className="space-y-2 px-3 py-2.5">
+        {!run && (
+          <li className="space-y-1.5">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-3 w-full" />
+          </li>
+        )}
         {steps.slice(0, MAX_LINES).map((step) => (
           <li key={step.key} className="flex gap-2.5">
             <NodeIcon

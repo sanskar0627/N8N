@@ -14,6 +14,7 @@ import {
   CredentialField,
   type CredentialForm,
 } from "@/features/editor/components/credential-field";
+import { SetupHelp } from "@/features/editor/components/setup-help";
 import { StepForm } from "@/features/editor/components/step-form";
 import { TemplateField } from "@/features/editor/components/template-field";
 import { VariableNameField } from "@/features/editor/components/variable-name-field";
@@ -66,17 +67,10 @@ export const TelegramDialog = ({
           type={getCredentialTypeForNode(NodeType.TELEGRAM)}
           hasStoredSecret={false}
         />
-        <details className="text-sm text-muted-foreground">
-          <summary className="w-fit cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-            How to make a bot
-          </summary>
-          <ol className="mt-2 list-decimal space-y-1 pl-5">
-            <li>In Telegram, open a chat with @BotFather</li>
-            <li>Send /newbot and choose a name</li>
-            <li>Copy the token it gives you and add it here</li>
-            <li>Open your new bot, press Start and send it a message</li>
-          </ol>
-        </details>
+        <SetupHelp
+          title="How to make a bot"
+          steps={TELEGRAM_CONFIG.setupSteps}
+        />
       </div>
 
       <div className="space-y-3">

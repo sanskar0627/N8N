@@ -4,6 +4,7 @@ import {
 } from "@/features/editor/lib/node-catalog";
 import { hasBranches } from "@/features/executions/lib/branches";
 import { asRecord } from "@/features/executions/lib/record";
+import { NodeType } from "@/generated/prisma/enums";
 
 export type StepResultStatus =
   | "done"
@@ -24,6 +25,10 @@ export type StepResult = {
 export const getMainValue = (type: string | null, value: unknown): unknown => {
   const record = asRecord(value);
   if ("httpResponse" in record) return asRecord(record.httpResponse).data;
+  if (isTriggerType(type) && "raw" in record) {
+    const { raw, ...fields } = record;
+    return { ...fields, raw };
+  }
 
   const field = getNodeDefinition(type)?.outputs[0]?.path;
   if (field && !isTriggerType(type) && typeof record[field] === "string") {
@@ -69,6 +74,36 @@ const previewValue = (value: unknown): string => {
   return value === null || value === undefined ? "Empty" : String(value);
 };
 
+const joinPresent = (values: unknown[], separator: string) =>
+  shorten(
+    values
+      .filter((value) => value !== null && value !== undefined && value !== "")
+      .join(separator),
+  );
+
+const summarizeTrigger = (
+  type: string | null,
+  record: Record<string, unknown>,
+): string => {
+  switch (type) {
+    case NodeType.STRIPE_TRIGGER:
+      return joinPresent(
+        [record.eventType, joinPresent([record.amount, record.currency], " ")],
+        ", ",
+      );
+    case NodeType.GITHUB_TRIGGER:
+      return joinPresent([record.title, record.repo], ", ");
+    case NodeType.GOOGLE_FORM_TRIGGER:
+      return listScalars(record.responses, 6).join(", ");
+    case NodeType.WEBHOOK_TRIGGER:
+      return record.body ? previewValue(record.body) : "";
+    case NodeType.SCHEDULE_TRIGGER:
+      return joinPresent([record.weekday, record.date, record.time], " ");
+    default:
+      return "";
+  }
+};
+
 export const summarizeStepValue = (
   type: string | null,
   value: unknown,
@@ -81,7 +116,7 @@ export const summarizeStepValue = (
   if ("httpResponse" in record && record.ok === false) {
     return `Didn't work, but the run went on: ${shorten(String(record.error))}`;
   }
-  const preview = previewValue(main);
+  const preview = summarizeTrigger(type, record) || previewValue(main);
   return "httpResponse" in record && typeof record.status === "number"
     ? `Answered with status ${record.status}: ${preview}`
     : preview;

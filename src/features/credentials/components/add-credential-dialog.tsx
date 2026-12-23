@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { CREDENTIAL_CONFIG } from "@/features/credentials/config";
 import type { PublicCredential } from "@/features/credentials/types";
 import type { CredentialType } from "@/generated/prisma/enums";
 import { useCredentialsByType } from "../hooks/use-credentials";
@@ -45,8 +46,10 @@ export const AddCredentialDialog = ({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add credential</DialogTitle>
+        <DialogHeader className="text-left">
+          <DialogTitle>
+            Add {CREDENTIAL_CONFIG[type].label} credential
+          </DialogTitle>
           <DialogDescription>
             Save it once and reuse it in any workflow.
           </DialogDescription>

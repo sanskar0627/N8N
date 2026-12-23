@@ -163,11 +163,16 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
   const saveWithFeedback = useCallback(async () => {
     const result = await actions.save();
     if (result.ok) {
-      toast.success("Workflow saved", { id: "workflow-saved" });
+      toast.success("Workflow saved", {
+        id: "workflow-saved",
+        description: undefined,
+        duration: undefined,
+      });
     } else {
       toast.error("Couldn't save this workflow", {
         id: "workflow-saved",
         description: result.error,
+        duration: 10_000,
       });
     }
   }, [actions]);

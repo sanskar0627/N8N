@@ -1,6 +1,12 @@
 export const TELEGRAM_CONFIG = {
   contentMax: 4_096,
   outputField: "telegramMessageContent",
+  setupSteps: [
+    "In Telegram, open a chat with @BotFather",
+    "Send /newbot and choose a name",
+    "Copy the token it gives you and add it here",
+    "Open your new bot, press Start and send it a message",
+  ],
   icon: "/logos/telegram.svg",
 } as const;
 

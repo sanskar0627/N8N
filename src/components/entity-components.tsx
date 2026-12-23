@@ -425,7 +425,7 @@ export const EntityItem = ({
                   variant="ghost"
                   size="icon"
                   aria-label={`Actions for ${title}`}
-                  className="relative z-10 size-8 text-muted-foreground"
+                  className="relative z-10 size-8 text-muted-foreground pointer-coarse:size-10"
                 >
                   <MoreVerticalIcon className="size-4" />
                 </Button>
@@ -505,7 +505,7 @@ export const EntityCreateButton = ({
 }) => {
   if (href) {
     return (
-      <Button size="sm" className="h-9 md:h-8" asChild>
+      <Button size="sm" className="h-9 md:h-8 pointer-coarse:h-10" asChild>
         <Link href={href}>
           <PlusIcon className="size-4" />
           {label}
@@ -517,7 +517,7 @@ export const EntityCreateButton = ({
   return (
     <Button
       size="sm"
-      className="h-9 md:h-8"
+      className="h-9 md:h-8 pointer-coarse:h-10"
       disabled={disabled || isCreating}
       onClick={onClick}
     >

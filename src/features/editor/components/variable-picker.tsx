@@ -41,7 +41,7 @@ export const VariablePicker = ({
           variant="ghost"
           size={iconOnly ? "icon" : "xs"}
           aria-label={`Insert data into ${fieldLabel}`}
-          className="text-muted-foreground"
+          className="text-muted-foreground pointer-coarse:h-9"
         >
           <BracesIcon aria-hidden />
           {!iconOnly && "Insert data"}

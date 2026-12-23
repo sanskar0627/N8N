@@ -1,15 +1,13 @@
 "use client";
 
 import { Toaster } from "sonner";
-import { useIsMobile } from "@/hooks/use-mobile";
 
-export const AppToaster = () => {
-  const isMobile = useIsMobile();
+const BELOW_PAGE_ACTIONS = { top: 104 };
 
-  return (
-    <Toaster
-      position={isMobile ? "top-center" : "bottom-right"}
-      mobileOffset={{ top: 56 }}
-    />
-  );
-};
+export const AppToaster = () => (
+  <Toaster
+    position="top-right"
+    offset={BELOW_PAGE_ACTIONS}
+    mobileOffset={BELOW_PAGE_ACTIONS}
+  />
+);

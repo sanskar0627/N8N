@@ -108,7 +108,8 @@ const Row = ({
         <span
           className={cn(
             "block text-xs text-muted-foreground",
-            step.status === "failed" ? "break-words text-red-700" : "truncate",
+            step.hasValue ? "truncate" : "break-words",
+            step.status === "failed" && "text-red-700",
           )}
         >
           {summary}

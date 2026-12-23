@@ -11,6 +11,7 @@ import {
 import { createTRPCContext } from "@trpc/tanstack-react-query";
 import { useState } from "react";
 import superjson from "superjson";
+import { fetchWithClearErrors } from "./client-fetch";
 import { makeQueryClient } from "./query-client";
 import type { AppRouter } from "./routers/_app";
 
@@ -41,17 +42,22 @@ export function TRPCReactProvider(
 ) {
   const queryClient = getQueryClient();
 
-  const [trpcClient] = useState(() =>
-    createTRPCClient<AppRouter>({
+  const [trpcClient] = useState(() => {
+    const linkOptions = {
+      transformer: superjson,
+      url: getUrl(),
+      fetch: fetchWithClearErrors,
+    };
+    return createTRPCClient<AppRouter>({
       links: [
         splitLink({
           condition: ({ path }) => path.startsWith("billing."),
-          true: httpLink({ transformer: superjson, url: getUrl() }),
-          false: httpBatchLink({ transformer: superjson, url: getUrl() }),
+          true: httpLink(linkOptions),
+          false: httpBatchLink(linkOptions),
         }),
       ],
-    }),
-  );
+    });
+  });
 
   return (
     <QueryClientProvider client={queryClient}>

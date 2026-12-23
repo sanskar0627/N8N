@@ -11,7 +11,12 @@ export type AiNodeType = (typeof AI_NODE_TYPES)[number];
 export const AI_NODE_CONFIG = {
   [NodeType.OPENAI]: {
     name: "OpenAI",
-    credentialLabel: "OpenRouter credential",
+    credentialLabel: "OpenRouter key",
+    setupSteps: [
+      "Create a free account at openrouter.ai",
+      "Open Keys and create a key",
+      "Copy the key and add it here",
+    ],
     credentialPlaceholder: "sk-or-v1-...",
     credentialType: CredentialType.OPENROUTER,
     defaultModel: "nvidia/nemotron-3.5-lightning:free",
@@ -22,7 +27,12 @@ export const AI_NODE_CONFIG = {
   },
   [NodeType.ANTHROPIC]: {
     name: "Anthropic",
-    credentialLabel: "Anthropic credential",
+    credentialLabel: "Anthropic key",
+    setupSteps: [
+      "Open the Anthropic Console at console.anthropic.com",
+      "Open API keys and create a key",
+      "Copy the key and add it here",
+    ],
     credentialPlaceholder: "sk-ant-...",
     credentialType: CredentialType.ANTHROPIC,
     defaultModel: "claude-sonnet-4-5",
@@ -38,7 +48,12 @@ export const AI_NODE_CONFIG = {
   },
   [NodeType.GEMINI]: {
     name: "Gemini",
-    credentialLabel: "Google AI credential",
+    credentialLabel: "Gemini key",
+    setupSteps: [
+      "Open Google AI Studio at aistudio.google.com",
+      "Choose Get API key and create a key",
+      "Copy the key and add it here",
+    ],
     credentialPlaceholder: "AIza...",
     credentialType: CredentialType.GEMINI,
     defaultModel: "gemini-3.6-flash",

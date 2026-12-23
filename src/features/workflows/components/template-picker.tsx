@@ -24,13 +24,14 @@ import {
   useCreateWorkflow,
 } from "../hooks/use-workflows";
 import {
+  getTemplateGroups,
   getTemplateIcons,
   getTemplateNeeds,
-  WORKFLOW_TEMPLATES,
   type WorkflowTemplate,
 } from "../templates";
 
 const SCRATCH = "scratch";
+const TEMPLATE_GROUPS = getTemplateGroups();
 
 const useStartWorkflow = () => {
   const router = useRouter();
@@ -66,7 +67,7 @@ const formatNeeds = (needs: string[]) =>
     : `${needs.slice(0, -1).join(", ")} and ${needs.at(-1)}`;
 
 const TemplateIcons = ({ template }: { template: WorkflowTemplate }) => (
-  <span className="flex items-center gap-1.5">
+  <span className="flex items-center gap-1">
     {getTemplateIcons(template).map(({ id, icon, label }, index) => (
       <Fragment key={id}>
         {index > 0 && (
@@ -77,14 +78,27 @@ const TemplateIcons = ({ template }: { template: WorkflowTemplate }) => (
         )}
         <span
           title={label}
-          className="flex size-8 items-center justify-center rounded-md border bg-card"
+          className="flex size-7 items-center justify-center rounded-md border bg-card"
         >
-          <NodeIcon icon={icon} size={18} />
+          <NodeIcon icon={icon} size={16} />
         </span>
       </Fragment>
     ))}
   </span>
 );
+
+const TemplateNeeds = ({ needs }: { needs: string[] }) =>
+  needs.length > 0 ? (
+    <>
+      <KeyIcon aria-hidden className="mt-0.5 size-3 shrink-0" />
+      Needs {formatNeeds(needs)}
+    </>
+  ) : (
+    <span className="flex items-center gap-1.5 text-emerald-700">
+      <CheckIcon aria-hidden className="size-3 stroke-3" />
+      Works right away
+    </span>
+  );
 
 const Tile = ({
   icons,
@@ -108,7 +122,7 @@ const Tile = ({
     onClick={onClick}
     disabled={isDisabled}
     aria-busy={isPending}
-    className="flex h-full w-full flex-col items-start gap-3 rounded-lg border bg-background p-4 text-left outline-none transition-colors duration-150 hover:border-primary/50 hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:not-aria-busy:opacity-50"
+    className="flex h-full w-full flex-col items-start gap-2.5 rounded-lg border bg-background p-3 sm:gap-3 sm:p-4 text-left outline-none transition-colors duration-150 hover:border-primary/50 hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:not-aria-busy:opacity-50"
   >
     <span className="flex w-full items-center justify-between">
       {icons}
@@ -121,7 +135,9 @@ const Tile = ({
     </span>
     <span className="space-y-0.5">
       <span className="block text-sm font-medium">{title}</span>
-      <span className="block text-sm text-muted-foreground">{text}</span>
+      <span className="block text-sm text-muted-foreground max-sm:sr-only">
+        {text}
+      </span>
     </span>
     <span className="mt-auto flex items-start gap-1.5 text-xs text-muted-foreground">
       {note}
@@ -136,51 +152,47 @@ export const TemplateGrid = () => {
   return (
     <>
       {modal}
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <li>
-          <Tile
-            icons={
-              <span className="flex size-8 items-center justify-center rounded-md border border-dashed border-gray-400 text-muted-foreground">
-                <PlusIcon aria-hidden className="size-4" />
-              </span>
-            }
-            title="Start from scratch"
-            text="Open an empty workflow and add your own steps."
-            note="You choose every step"
-            isPending={pendingId === SCRATCH}
-            isDisabled={isDisabled}
-            onClick={() => start(SCRATCH)}
-          />
-        </li>
-        {WORKFLOW_TEMPLATES.map((template) => {
-          const needs = getTemplateNeeds(template);
-          return (
-            <li key={template.id}>
-              <Tile
-                icons={<TemplateIcons template={template} />}
-                title={template.name}
-                text={template.benefit}
-                note={
-                  needs.length > 0 ? (
-                    <>
-                      <KeyIcon aria-hidden className="mt-0.5 size-3 shrink-0" />
-                      Needs {formatNeeds(needs)}
-                    </>
-                  ) : (
-                    <span className="flex items-center gap-1.5 text-emerald-700">
-                      <CheckIcon aria-hidden className="size-3 stroke-3" />
-                      Works right away
-                    </span>
-                  )
-                }
-                isPending={pendingId === template.id}
-                isDisabled={isDisabled}
-                onClick={() => start(template.id)}
-              />
-            </li>
-          );
-        })}
-      </ul>
+      <div className="space-y-6">
+        {TEMPLATE_GROUPS.map(({ title, templates }, index) => (
+          <section key={title} aria-label={title} className="space-y-2.5">
+            <h3 className="text-sm font-medium text-muted-foreground">
+              {title}
+            </h3>
+            <ul className="grid gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+              {index === 0 && (
+                <li>
+                  <Tile
+                    icons={
+                      <span className="flex size-7 items-center justify-center rounded-md border border-dashed border-gray-400 text-muted-foreground">
+                        <PlusIcon aria-hidden className="size-4" />
+                      </span>
+                    }
+                    title="Start from scratch"
+                    text="Open an empty workflow and add your own steps."
+                    note="You choose every step"
+                    isPending={pendingId === SCRATCH}
+                    isDisabled={isDisabled}
+                    onClick={() => start(SCRATCH)}
+                  />
+                </li>
+              )}
+              {templates.map((template) => (
+                <li key={template.id}>
+                  <Tile
+                    icons={<TemplateIcons template={template} />}
+                    title={template.name}
+                    text={template.benefit}
+                    note={<TemplateNeeds needs={getTemplateNeeds(template)} />}
+                    isPending={pendingId === template.id}
+                    isDisabled={isDisabled}
+                    onClick={() => start(template.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </>
   );
 };
@@ -193,7 +205,7 @@ export const TemplateDialog = ({
   onOpenChange: (open: boolean) => void;
 }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 motion-reduce:animate-none! sm:max-w-4xl">
+    <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 motion-reduce:animate-none! sm:max-w-[min(56rem,calc(100%-2rem))]">
       <DialogHeader className="border-b px-5 py-4 pr-12 text-left sm:px-6">
         <DialogTitle>New workflow</DialogTitle>
         <DialogDescription>

@@ -13,7 +13,7 @@ import { NodeIcon } from "@/features/editor/components/node-icon";
 import {
   getNodeDefinition,
   isTriggerType,
-} from "@/features/editor/lib/node-catalog";
+} from "@/features/editor/lib/node-definitions";
 import { ExecutionStatusIcon } from "@/features/executions/components/execution-status";
 import type { ExecutionStatus } from "@/generated/prisma/enums";
 import { useUpgradeModal } from "@/hooks/use-upgrade-modal";

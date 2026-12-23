@@ -25,6 +25,7 @@ export function makeQueryClient() {
         staleTime: 30 * 1000,
         retry: shouldRetryQuery,
       },
+      mutations: { networkMode: "always" },
       dehydrate: {
         shouldDehydrateQuery: (query) =>
           defaultShouldDehydrateQuery(query) ||

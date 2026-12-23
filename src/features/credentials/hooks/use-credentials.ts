@@ -111,7 +111,7 @@ export const useRemoveCredential = () => {
         if (error.data?.code === "NOT_FOUND") {
           queryClient.invalidateQueries(trpc.credentials.pathFilter());
         }
-        toast.error(error.message);
+        toast.error(error.message, { duration: 10_000 });
       },
     }),
   );

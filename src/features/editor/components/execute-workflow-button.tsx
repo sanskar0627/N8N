@@ -38,11 +38,11 @@ const Notice = ({
   message,
   children,
 }: {
-  message: string;
+  message: ReactNode;
   children: ReactNode;
 }) => (
-  <div className="flex max-w-[calc(100vw-5rem)] flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-md border bg-background px-3 py-2 text-center text-sm shadow-sm">
-    <span className="text-muted-foreground">{message}</span>
+  <div className="flex w-max max-w-[calc(100vw-5rem)] flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-md border bg-background px-3 py-2 text-center text-sm shadow-sm">
+    {message}
     {children}
   </div>
 );
@@ -60,7 +60,13 @@ export const RunControls = ({ triggers }: { triggers: readonly Node[] }) => {
 
   if (triggers.length === 0) {
     return (
-      <Notice message="Add a trigger to run this workflow">
+      <Notice
+        message={
+          <span className="text-muted-foreground">
+            Add a trigger to run this workflow
+          </span>
+        }
+      >
         <Button
           type="button"
           size="sm"
@@ -90,7 +96,13 @@ export const RunControls = ({ triggers }: { triggers: readonly Node[] }) => {
   const label = isRunning ? "Running..." : "Run with test data";
 
   return (
-    <Notice message={`Runs ${causes.join(" or ")}`}>
+    <Notice
+      message={
+        <span className="text-muted-foreground max-sm:sr-only">
+          Runs {causes.join(" or ")}
+        </span>
+      }
+    >
       {triggers.length === 1 ? (
         <Button
           type="button"
