@@ -19,6 +19,7 @@ import {
 } from "@/features/editor/components/webhook-url-field";
 import { useEditor } from "@/features/editor/context";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
+import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 import { useTRPC } from "@/trpc/client";
 import { generateGoogleFormScript } from "./script";
@@ -47,11 +48,13 @@ export const GoogleFormTriggerDialog = ({ node, onClose }: StepDialogProps) => (
 );
 
 const GoogleFormSetup = ({ nodeId }: { nodeId: string }) => {
-  const { workflowId } = useEditor();
+  const { workflowId, patchSavedNode } = useEditor();
   const trpc = useTRPC();
   const [isRotating, setIsRotating] = useState(false);
   const { mutate, data, error, isPending } = useMutation(
-    trpc.workflows.generateGoogleFormSecret.mutationOptions(),
+    trpc.workflows.generateGoogleFormSecret.mutationOptions({
+      onSuccess: () => patchSavedNode(nodeId, { [STORED_SECRET_FLAG]: true }),
+    }),
   );
 
   useEffect(() => {

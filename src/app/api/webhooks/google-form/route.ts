@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
   const nodeId = request.nextUrl.searchParams.get("nodeId");
 
   if (!workflowId || !nodeId) {
-    return errorResponse("Workflow ID and node ID are required", 400);
+    return errorResponse("Workflow ID and step ID are required", 400);
   }
 
   if (!request.headers.get("content-type")?.includes("application/json")) {
@@ -112,6 +112,6 @@ export async function POST(request: NextRequest) {
       "[google-form webhook] could not start run:",
       toUserErrorMessage(error),
     );
-    return errorResponse("Failed to start workflow execution", 500);
+    return errorResponse("Failed to start the workflow", 500);
   }
 }

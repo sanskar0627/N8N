@@ -15,7 +15,7 @@ export const manualTriggerExecutor: NodeExecutor<ManualTriggerData> = async ({
       async () => context,
     );
   } catch (error) {
-    throw new NonRetriableError("Manual Trigger: execution failed", {
+    throw new NonRetriableError("The manual trigger failed", {
       cause: error,
     });
   }

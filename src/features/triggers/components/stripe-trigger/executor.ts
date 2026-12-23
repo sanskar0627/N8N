@@ -18,7 +18,7 @@ export const stripeTriggerExecutor: NodeExecutor<StripeTriggerData> = async ({
     if (error instanceof NonRetriableError) {
       throw error;
     }
-    throw new NonRetriableError("Stripe Trigger: execution failed", {
+    throw new NonRetriableError("The Stripe trigger failed", {
       cause: error,
     });
   }

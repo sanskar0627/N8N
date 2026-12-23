@@ -21,6 +21,7 @@ import {
 } from "@/features/editor/components/webhook-url-field";
 import { useEditor } from "@/features/editor/context";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
+import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 import { useTRPC } from "@/trpc/client";
 import { getEventTypesProblem, parseEventTypes } from "./event-types";
@@ -93,7 +94,10 @@ const StripeSetup = ({
   const saveConfig = useMutation(
     trpc.workflows.saveStripeWebhookConfig.mutationOptions({
       onSuccess: ({ allowedEventTypes }) => {
-        patchSavedNode(nodeId, { allowedEventTypes });
+        patchSavedNode(nodeId, {
+          allowedEventTypes,
+          [STORED_SECRET_FLAG]: true,
+        });
         toast.success("Stripe settings saved");
         onSaved();
       },

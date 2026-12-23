@@ -16,7 +16,7 @@ export const googleFormTriggerExecutor: NodeExecutor<
     if (error instanceof NonRetriableError) {
       throw error;
     }
-    throw new NonRetriableError("Google Form Trigger: execution failed", {
+    throw new NonRetriableError("The Google Form trigger failed", {
       cause: error,
     });
   }
