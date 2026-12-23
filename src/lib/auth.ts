@@ -6,6 +6,7 @@ import {
   createAuthGuard,
   PRIVATE_AUTH_PATHS,
 } from "@/features/account/server/auth-guard";
+import { alertAboutSignIn } from "@/features/account/server/sign-in-alert";
 import { authDatabase } from "@/lib/auth-adapter";
 import { customerStates } from "@/lib/polar-customer";
 import { POLAR_PRO_PRODUCT_ID, polarClient } from "./polar";
@@ -73,6 +74,15 @@ export const auth = betterAuth({
       enabled: true,
       afterDelete: async ({ id }) => {
         customerStates.forget(id);
+      },
+    },
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        after: async ({ id, userId }) => {
+          void alertAboutSignIn({ id, userId });
+        },
       },
     },
   },

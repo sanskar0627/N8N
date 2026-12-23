@@ -36,6 +36,7 @@ const sections = [
     title: "Who else handles it",
     items: [
       "Neon hosts the database, Polar handles payments and Sentry receives error reports without your workflow data.",
+      "When you sign in, Sentry also receives your email address so the owner of M9M is told about it.",
       "The services you connect, such as Slack or Gemini, receive the data your workflow sends them.",
       "We don't sell your data or use it for advertising.",
     ],
