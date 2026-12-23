@@ -155,8 +155,11 @@ export const EditorHeader = memo(
       </Button>
       <Button
         size="sm"
-        onClick={onSave}
-        disabled={!isDirty || isSaving}
+        onClick={() => {
+          if (isDirty && !isSaving) onSave();
+        }}
+        aria-disabled={!isDirty || isSaving}
+        className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
         title="Save (Ctrl/Cmd+S)"
       >
         {isSaving ? (

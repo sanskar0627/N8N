@@ -302,13 +302,9 @@ const ScheduleForm = ({
         </section>
 
         <TriggerVariables type={NodeType.SCHEDULE_TRIGGER} />
-        {saveSchedule.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {saveSchedule.error.message}
-          </p>
-        )}
       </NodeDialogBody>
       <NodeDialogFooter
+        error={saveSchedule.error?.message}
         note={
           isPaused
             ? "Your changes are kept while it is paused."

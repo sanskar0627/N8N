@@ -45,18 +45,19 @@ export const useRunWorkflow = () => {
   const announce = useCallback(
     async (executionId: string, status: RunStatus, error?: string | null) => {
       const options = {
-        id: `run-${executionId}`,
+        id: `run-${workflowId}`,
+        description: undefined,
+        duration: undefined,
         action: {
           label: "View run",
           onClick: () => router.push(`/executions/${executionId}`),
         },
       };
       if (status === "SUCCESS") {
+        const latest = trpc.executions.getOne.queryOptions({ id: executionId });
+        await queryClient.cancelQueries({ queryKey: latest.queryKey });
         const finished = await queryClient
-          .fetchQuery({
-            ...trpc.executions.getOne.queryOptions({ id: executionId }),
-            staleTime: 0,
-          })
+          .fetchQuery({ ...latest, staleTime: 0 })
           .catch(() => null);
         const warnings = getRunWarnings(finished?.output);
         if (warnings.length === 0) {
@@ -80,7 +81,7 @@ export const useRunWorkflow = () => {
         });
       }
     },
-    [queryClient, router, trpc],
+    [queryClient, router, trpc, workflowId],
   );
 
   useEffect(() => {
@@ -134,8 +135,10 @@ export const useRunWorkflow = () => {
         const saved = await save();
         if (!saved.ok) {
           toast.error("Couldn't save, so nothing was run", {
+            id: "workflow-saved",
             description: saved.error,
             duration: 10_000,
+            action: saved.action,
           });
           return;
         }

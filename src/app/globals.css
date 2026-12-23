@@ -220,8 +220,15 @@
   }
 }
 
-.react-flow__node.selected #base-node {
-  @apply ring-3 ring-muted-foreground/25 shadow-lg;
+.react-flow__node:focus-visible [data-slot="step-box"] {
+  @apply border-ring ring-3 ring-ring/50;
+}
+
+@layer utilities {
+  .react-flow__edge:focus-visible .react-flow__edge-path {
+    stroke: var(--primary) !important;
+    stroke-width: 2.5 !important;
+  }
 }
 
 @media (pointer: coarse) {

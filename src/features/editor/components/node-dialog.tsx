@@ -126,13 +126,21 @@ export const NodeDialogBody = ({
 
 export const NodeDialogFooter = ({
   note,
+  error,
   children,
 }: {
   note?: string;
+  error?: string;
   children: ReactNode;
 }) => (
   <div className="flex flex-col gap-3 border-t px-5 py-3 sm:flex-row sm:items-center sm:px-6">
-    <p className="flex-1 text-xs text-muted-foreground">{note}</p>
+    {error ? (
+      <p role="alert" className="flex-1 text-sm text-destructive">
+        {error}
+      </p>
+    ) : (
+      <p className="flex-1 text-xs text-muted-foreground">{note}</p>
+    )}
     <div className="flex justify-end gap-2">{children}</div>
   </div>
 );

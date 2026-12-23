@@ -184,31 +184,33 @@ const TemplateIcons = ({ icons }: { icons: TemplateSummary["icons"] }) => {
     icons.length > MAX_ICONS ? icons.slice(0, MAX_ICONS - 1) : icons;
 
   return (
-    <span className="flex min-w-0 items-center gap-1">
-      <span className="sr-only">
-        Steps: {icons.map(({ label }) => label).join(", ")}.
-      </span>
-      {shown.map(({ id, icon, label }, index) => (
-        <Fragment key={id}>
-          {index > 0 && (
-            <ArrowRightIcon
-              aria-hidden
-              className="size-3 shrink-0 text-muted-foreground/60"
-            />
-          )}
-          <span
-            title={label}
-            className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-card group-data-[size=lg]/card:size-9"
-          >
-            <NodeIcon icon={icon} size={17} />
-          </span>
-        </Fragment>
-      ))}
-      {icons.length > shown.length && (
-        <span aria-hidden className="pl-1 text-xs text-muted-foreground">
-          +{icons.length - shown.length}
+    <span className="@container block w-full min-w-0">
+      <span className="flex items-center gap-1">
+        <span className="sr-only">
+          Steps: {icons.map(({ label }) => label).join(", ")}.
         </span>
-      )}
+        {shown.map(({ id, icon, label }, index) => (
+          <Fragment key={id}>
+            {index > 0 && (
+              <ArrowRightIcon
+                aria-hidden
+                className="hidden size-3 shrink-0 text-muted-foreground/60 @min-[13.75rem]:block group-data-[size=lg]/card:@max-[16.25rem]:hidden"
+              />
+            )}
+            <span
+              title={label}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-card group-data-[size=lg]/card:size-9"
+            >
+              <NodeIcon icon={icon} size={17} />
+            </span>
+          </Fragment>
+        ))}
+        {icons.length > shown.length && (
+          <span aria-hidden className="pl-1 text-xs text-muted-foreground">
+            +{icons.length - shown.length}
+          </span>
+        )}
+      </span>
     </span>
   );
 };

@@ -1,7 +1,7 @@
 import {
   getNodeDefinition,
   isTriggerType,
-} from "@/features/editor/lib/node-catalog";
+} from "@/features/editor/lib/node-definitions";
 import {
   isAiNodeType,
   JSON_OUTPUT_FIELD,

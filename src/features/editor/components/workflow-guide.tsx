@@ -28,6 +28,7 @@ import { useTRPC } from "@/trpc/client";
 import { NodeIcon } from "./node-icon";
 
 const MAX_LINES = 4;
+const UNFINISHED_RECHECK_MS = 300;
 
 const GuideCard = ({
   icon,
@@ -141,6 +142,8 @@ const FirstSuccess = ({
   const { data } = useQuery({
     ...trpc.executions.getOne.queryOptions({ id: executionId }),
     staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.status === "RUNNING" ? UNFINISHED_RECHECK_MS : false,
   });
   const run = data?.status === "RUNNING" ? undefined : data;
   const output = (run?.output ?? {}) as Record<string, unknown>;
@@ -171,7 +174,7 @@ const FirstSuccess = ({
             <Skeleton className="h-3 w-full" />
           </li>
         )}
-        {steps.slice(0, MAX_LINES).map((step) => (
+        {steps.slice(-MAX_LINES).map((step) => (
           <li key={step.key} className="flex gap-2.5">
             <NodeIcon
               icon={getNodeDefinition(step.type)?.icon ?? "globe"}

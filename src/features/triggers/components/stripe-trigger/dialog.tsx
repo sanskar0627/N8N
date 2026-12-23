@@ -16,6 +16,7 @@ import {
 import { SavedStepGate } from "@/features/editor/components/saved-step-gate";
 import { TriggerVariables } from "@/features/editor/components/trigger-variables";
 import { useEditor } from "@/features/editor/context";
+import { focusFirstProblem } from "@/features/editor/lib/focus-problem";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
 import { CopyField } from "@/features/triggers/components/copy-field";
 import { getWebhookUrl } from "@/features/triggers/lib/webhook-url";
@@ -116,7 +117,10 @@ const StripeSetup = ({
     if (eventsProblem) next.events = eventsProblem;
 
     setErrors(next);
-    if (next.secret || next.events) return;
+    if (next.secret || next.events) {
+      focusFirstProblem(event.currentTarget);
+      return;
+    }
     saveConfig.mutate({
       workflowId,
       nodeId,
@@ -220,13 +224,11 @@ const StripeSetup = ({
         </div>
 
         <TriggerVariables type={NodeType.STRIPE_TRIGGER} />
-        {(saveConfig.error ?? config.error) && (
-          <p role="alert" className="text-sm text-destructive">
-            {(saveConfig.error ?? config.error)?.message}
-          </p>
-        )}
       </NodeDialogBody>
-      <NodeDialogFooter note="Saved right away, so Stripe can use it.">
+      <NodeDialogFooter
+        note="Saved right away, so Stripe can use it."
+        error={(saveConfig.error ?? config.error)?.message}
+      >
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>

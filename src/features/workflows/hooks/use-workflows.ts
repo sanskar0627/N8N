@@ -13,7 +13,10 @@ import { useTRPC } from "@/trpc/client";
 export const useSuspenseWorkflow = (id: string) => {
   const trpc = useTRPC();
 
-  return useSuspenseQuery(trpc.workflows.getOne.queryOptions({ id }));
+  return useSuspenseQuery({
+    ...trpc.workflows.getOne.queryOptions({ id }),
+    refetchOnWindowFocus: "always",
+  });
 };
 
 const useNewWorkflowOptions = (failure: string) => {
@@ -72,6 +75,11 @@ export const useRemoveWorkflow = () => {
         );
       },
       onError: (error) => {
+        if (error.data?.code === "NOT_FOUND") {
+          refreshShell();
+          queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
+          return;
+        }
         toast.error("Couldn't delete the workflow", {
           description: error.message,
         });

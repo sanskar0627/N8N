@@ -14,8 +14,9 @@ import { CREDENTIAL_CONFIG } from "../config";
 import type { CheckState } from "../hooks/use-connection-checks";
 import type { ServiceWithCredentials } from "../services";
 import type { SavedCredential } from "../types";
-import { AddCredentialDialog } from "./add-credential-dialog";
+
 import { CredentialRow } from "./credential-row";
+import { LazyAddCredentialDialog } from "./lazy-dialogs";
 
 const COLLAPSED_COUNT = 3;
 
@@ -149,7 +150,7 @@ export const ServiceCard = ({ service, checks, onTest }: ServiceCardProps) => {
           />
         </button>
       )}
-      <AddCredentialDialog
+      <LazyAddCredentialDialog
         open={isConnecting}
         onOpenChange={setIsConnecting}
         type={type}

@@ -76,7 +76,10 @@ export const UnsavedChangesGuard = ({ isDirty }: { isDirty: boolean }) => {
       return;
     }
     setDestination(null);
-    toast.error("Couldn't save this workflow", { description: result.error });
+    toast.error("Couldn't save this workflow", {
+      description: result.error,
+      action: result.action,
+    });
   };
 
   return (

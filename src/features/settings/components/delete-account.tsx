@@ -122,9 +122,9 @@ export const DeleteAccount = ({
             <AlertDialogHeader>
               <AlertDialogTitle>Delete your account?</AlertDialogTitle>
               <AlertDialogDescription>
-                This deletes {plural(workflowCount, "workflow")} with all their
-                runs, {plural(credentialCount, "saved credential")}, your
-                profile and every way to sign in. Links and schedules stop
+                This deletes {plural(workflowCount, "workflow")},{" "}
+                {plural(credentialCount, "saved credential")}, every past run,
+                your profile and every way to sign in. Links and schedules stop
                 working at once. This can't be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>

@@ -20,6 +20,7 @@ import {
   findServices,
   type KeylessService,
 } from "../services";
+import { useWarmCredentialDialogs } from "./lazy-dialogs";
 import { ServiceCard } from "./service-card";
 
 const GALLERY_GRID = "grid gap-x-3 gap-y-6 pb-4 @4xl:grid-cols-3";
@@ -89,6 +90,7 @@ export const CredentialsGallery = () => {
   const { credentials, hasMore } = useCredentialOverview();
   const [{ search }, setParams] = useCredentialsParams();
   const { checks, runCheck } = useConnectionChecks();
+  useWarmCredentialDialogs();
   const { groups, keyless } = findServices(credentials, search);
   const resultCount =
     keyless.length + groups.flatMap(({ services }) => services).length;

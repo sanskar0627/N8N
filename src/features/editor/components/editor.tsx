@@ -22,6 +22,7 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
+  useMemo,
 } from "react";
 import { toast } from "sonner";
 import { ErrorView, LoadingView } from "@/components/entity-components";
@@ -29,8 +30,10 @@ import { Button } from "@/components/ui/button";
 import { nodeComponents } from "@/config/node-components";
 import { useEditor } from "@/features/editor/context";
 import type { useWorkflowCanvas } from "@/features/editor/hooks/use-workflow-canvas";
+import { withEdgeLabels } from "@/features/editor/lib/edge-labels";
 import { getConnectionProblem } from "@/features/editor/lib/graph";
 import { GRID } from "@/features/editor/lib/placement";
+import { getStepLabel } from "@/features/editor/lib/step-name";
 import { getBranch } from "@/features/executions/lib/branches";
 import { StepEdge } from "./step-edge";
 
@@ -106,6 +109,14 @@ export const EditorCanvas = ({
 }: CanvasProps) => {
   const { connect, getCanvas, openPicker, undo, redo } = useEditor();
 
+  const namesKey = JSON.stringify(
+    nodes.map((node) => [node.id, getStepLabel(node)]),
+  );
+  const labelledEdges = useMemo(
+    () => withEdgeLabels(edges, new Map(JSON.parse(namesKey))),
+    [edges, namesKey],
+  );
+
   const isValidConnection = useCallback(
     (connection: Edge | Connection) => {
       const canvas = getCanvas();
@@ -161,7 +172,7 @@ export const EditorCanvas = ({
     <div className="size-full">
       <ReactFlow
         nodes={nodes}
-        edges={edges}
+        edges={labelledEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={connect}

@@ -31,6 +31,9 @@ const TRIGGER_CAUSES: Partial<Record<string, string>> = {
   [NodeType.WORKFLOW_FAILED_TRIGGER]: "when another workflow fails",
 };
 
+const WAITING_STYLE =
+  "aria-disabled:pointer-events-none aria-disabled:opacity-50";
+
 const RunIcon = ({ isRunning }: { isRunning: boolean }) =>
   isRunning ? (
     <Loader2Icon aria-hidden className="size-4 animate-spin" />
@@ -85,7 +88,14 @@ export const RunControls = ({ triggers }: { triggers: readonly Node[] }) => {
 
   if (triggers.some((node) => node.type === NodeType.MANUAL_TRIGGER)) {
     return (
-      <Button size="lg" onClick={() => start()} disabled={isRunning}>
+      <Button
+        size="lg"
+        aria-disabled={isRunning}
+        onClick={() => {
+          if (!isRunning) start();
+        }}
+        className={WAITING_STYLE}
+      >
         <RunIcon isRunning={isRunning} />
         {isRunning ? "Running..." : "Run workflow"}
       </Button>
@@ -113,8 +123,11 @@ export const RunControls = ({ triggers }: { triggers: readonly Node[] }) => {
         <Button
           type="button"
           size="sm"
-          disabled={isRunning}
-          onClick={() => start(triggers[0].id)}
+          aria-disabled={isRunning}
+          onClick={() => {
+            if (!isRunning) start(triggers[0].id);
+          }}
+          className={WAITING_STYLE}
         >
           <RunIcon isRunning={isRunning} />
           {label}

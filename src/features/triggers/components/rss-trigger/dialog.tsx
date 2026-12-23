@@ -24,6 +24,7 @@ import {
 import { SavedStepGate } from "@/features/editor/components/saved-step-gate";
 import { TriggerVariables } from "@/features/editor/components/trigger-variables";
 import { useEditor } from "@/features/editor/context";
+import { focusFirstProblem } from "@/features/editor/lib/focus-problem";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
 import { PausedNotice } from "@/features/triggers/components/paused-notice";
 import {
@@ -133,7 +134,10 @@ const FeedForm = ({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     setIsTouched(true);
-    if (!normalized) return;
+    if (!normalized) {
+      focusFirstProblem(event.currentTarget);
+      return;
+    }
     save.mutate({
       workflowId,
       nodeId: node.id,
@@ -246,13 +250,9 @@ const FeedForm = ({
         </div>
 
         <TriggerVariables type={NodeType.RSS_TRIGGER} />
-        {save.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {save.error.message}
-          </p>
-        )}
       </NodeDialogBody>
       <NodeDialogFooter
+        error={save.error?.message}
         note={
           isPaused
             ? "Your changes are kept while it is paused."

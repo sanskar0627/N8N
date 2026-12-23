@@ -13,7 +13,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { NodeIcon } from "@/features/editor/components/node-icon";
-import { getNodeDefinition } from "@/features/editor/lib/node-catalog";
+import { getNodeDefinition } from "@/features/editor/lib/node-definitions";
 import { NodeType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 import {

@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import type { CheckState } from "../hooks/use-connection-checks";
 import type { ConnectionCheck, SavedCredential } from "../types";
 import { DeleteCredentialDialog } from "./delete-credential-dialog";
-import { EditCredentialDialog } from "./edit-credential-dialog";
+import { LazyEditCredentialDialog } from "./lazy-dialogs";
 
 const CHECK_STYLES: Record<
   ConnectionCheck["status"],
@@ -163,7 +163,7 @@ export const CredentialRow = ({
       <div aria-live="polite" className={cn(check && "mt-1")}>
         <CheckResult check={check} />
       </div>
-      <EditCredentialDialog
+      <LazyEditCredentialDialog
         open={openDialog === "edit"}
         onOpenChange={(open) => !open && setOpenDialog(null)}
         credential={credential}

@@ -171,6 +171,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
     }
     toast.error("Couldn't download the workflow", {
       description: `It has to be saved first. ${saved.error}`,
+      action: saved.action,
     });
   }, [actions, download, workflowId]);
 
@@ -181,12 +182,14 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
         id: "workflow-saved",
         description: undefined,
         duration: undefined,
+        action: undefined,
       });
     } else {
       toast.error("Couldn't save this workflow", {
         id: "workflow-saved",
         description: result.error,
-        duration: 10_000,
+        duration: result.action ? Number.POSITIVE_INFINITY : 10_000,
+        action: result.action,
       });
     }
   }, [actions]);

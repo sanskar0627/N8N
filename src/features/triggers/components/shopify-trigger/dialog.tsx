@@ -15,6 +15,7 @@ import {
 import { SavedStepGate } from "@/features/editor/components/saved-step-gate";
 import { TriggerVariables } from "@/features/editor/components/trigger-variables";
 import { useEditor } from "@/features/editor/context";
+import { focusFirstProblem } from "@/features/editor/lib/focus-problem";
 import type { StepDialogProps } from "@/features/editor/lib/step-form";
 import { CopyField } from "@/features/triggers/components/copy-field";
 import { EventPicker } from "@/features/triggers/components/event-picker";
@@ -135,6 +136,7 @@ const ShopifySetup = ({
     const next =
       secret.trim() || !isConfigured ? getShopifySecretProblem(secret) : null;
     setProblem(next);
+    if (next) focusFirstProblem(event.currentTarget);
     if (next || events.length === 0) return;
     save.mutate({
       workflowId,
@@ -257,13 +259,9 @@ const ShopifySetup = ({
         </section>
 
         <TriggerVariables type={NodeType.SHOPIFY_TRIGGER} />
-        {save.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {save.error.message}
-          </p>
-        )}
       </NodeDialogBody>
       <NodeDialogFooter
+        error={save.error?.message}
         note={isDirty ? "Used right away once saved." : undefined}
       >
         {isDirty || !isConfigured ? (

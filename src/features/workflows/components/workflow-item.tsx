@@ -1,6 +1,5 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import {
   CopyIcon,
   DownloadIcon,
@@ -25,7 +24,6 @@ import { ExecutionStatusIcon } from "@/features/executions/components/execution-
 import { usePausedSchedules } from "@/features/triggers/hooks/use-paused-schedules";
 import type { ExecutionStatus } from "@/generated/prisma/enums";
 import { useUpgradeModal } from "@/hooks/use-upgrade-modal";
-import { useTRPC } from "@/trpc/client";
 import { useDownloadWorkflow } from "../hooks/use-workflow-files";
 import {
   useDuplicateWorkflow,
@@ -107,9 +105,7 @@ export const WorkflowItem = ({ data }: { data: WorkflowListItem }) => {
   const duplicateWorkflow = useDuplicateWorkflow();
   const download = useDownloadWorkflow();
   const { handleError, modal } = useUpgradeModal();
-  const queryClient = useQueryClient();
   const router = useRouter();
-  const trpc = useTRPC();
   const [isRenaming, setIsRenaming] = useState(false);
   const isSchedulePaused = usePausedSchedules().some(
     ({ workflowId }) => workflowId === data.id,
@@ -208,20 +204,7 @@ export const WorkflowItem = ({ data }: { data: WorkflowListItem }) => {
             </DropdownMenuItem>
           </>
         }
-        onRemove={() =>
-          removeWorkflow.mutateAsync(
-            { id: data.id },
-            {
-              onError: (error) => {
-                if (error.data?.code === "NOT_FOUND") {
-                  queryClient.invalidateQueries(
-                    trpc.workflows.getMany.pathFilter(),
-                  );
-                }
-              },
-            },
-          )
-        }
+        onRemove={() => removeWorkflow.mutateAsync({ id: data.id })}
         removeDescription="Its past runs are deleted too, and anything that triggers it from outside stops working. This can't be undone."
         isRemoving={removeWorkflow.isPending || removeWorkflow.isSuccess}
       />

@@ -49,6 +49,10 @@ import {
   pickAnchor,
   planTrigger,
 } from "@/features/editor/lib/placement";
+import {
+  type SaveResult,
+  toSaveFailure,
+} from "@/features/editor/lib/save-result";
 import { serializeWorkflowCanvas } from "@/features/editor/lib/serialize-canvas";
 import {
   getStepCopyName,
@@ -64,8 +68,6 @@ import {
 } from "@/features/workflows/hooks/use-workflows";
 import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
-
-export type SaveResult = { ok: true } | { ok: false; error: string };
 
 export type AddNodeOptions = {
   sourceId?: string;
@@ -272,24 +274,15 @@ export const useWorkflowCanvas = (
     const request = saveCanvas({
       id: workflowId,
       ...serializeWorkflowCanvas(snapshot.nodes, snapshot.edges),
-    }).then(
-      (): SaveResult => {
-        markSaved(snapshot);
-        for (const { id, data } of snapshot.nodes) {
-          if (
-            !previousIds.has(id) &&
-            Object.keys(getLiveData(data)).length > 0
-          ) {
-            patchEverywhere(id, withoutLiveData);
-          }
+    }).then((): SaveResult => {
+      markSaved(snapshot);
+      for (const { id, data } of snapshot.nodes) {
+        if (!previousIds.has(id) && Object.keys(getLiveData(data)).length > 0) {
+          patchEverywhere(id, withoutLiveData);
         }
-        return { ok: true };
-      },
-      (error): SaveResult => ({
-        ok: false,
-        error: error instanceof Error ? error.message : "Something went wrong",
-      }),
-    );
+      }
+      return { ok: true };
+    }, toSaveFailure);
 
     saveInFlight.current = request;
     setIsSaving(true);
