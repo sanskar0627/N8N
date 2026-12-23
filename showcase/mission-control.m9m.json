@@ -23,7 +23,7 @@
       },
       "data": {
         "body": "",
-        "endpoint": "https://api.wheretheiss.at/v1/satellites/25544",
+        "endpoint": "http://api.open-notify.org/iss-now.json",
         "headers": [
           {
             "key": "Accept",
@@ -33,6 +33,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Where is the ISS?",
+        "timeoutSeconds": 10,
         "variableName": "station"
       }
     },
@@ -55,6 +56,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Quakes this month",
+        "timeoutSeconds": 10,
         "variableName": "quakes"
       }
     },
@@ -77,11 +79,12 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Space news",
+        "timeoutSeconds": 10,
         "variableName": "spaceNews"
       }
     },
     {
-      "id": "place",
+      "id": "ground",
       "type": "HTTP_REQUEST",
       "position": {
         "x": 440,
@@ -89,7 +92,7 @@
       },
       "data": {
         "body": "",
-        "endpoint": "https://api.wheretheiss.at/v1/coordinates/{{station.httpResponse.data.latitude}},{{station.httpResponse.data.longitude}}",
+        "endpoint": "https://api.open-meteo.com/v1/elevation?latitude={{station.httpResponse.data.iss_position.latitude}}&longitude={{station.httpResponse.data.iss_position.longitude}}",
         "headers": [
           {
             "key": "Accept",
@@ -98,8 +101,9 @@
         ],
         "keepGoing": true,
         "method": "GET",
-        "stepName": "What is below it?",
-        "variableName": "place"
+        "stepName": "Look at the ground",
+        "timeoutSeconds": 10,
+        "variableName": "ground"
       }
     },
     {
@@ -135,14 +139,9 @@
         "matchCase": false,
         "rules": [
           {
-            "compare": "",
-            "operator": "is_not_empty",
-            "value": "{{place.httpResponse.data.country_code}}"
-          },
-          {
-            "compare": "??",
-            "operator": "is_not",
-            "value": "{{place.httpResponse.data.country_code}}"
+            "compare": "0",
+            "operator": "greater_than",
+            "value": "{{ground.httpResponse.data.elevation.0}}"
           }
         ],
         "stepName": "Is it over land?",
@@ -168,6 +167,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Weather at the quake",
+        "timeoutSeconds": 10,
         "variableName": "quakeWeather"
       }
     },
@@ -180,7 +180,7 @@
       },
       "data": {
         "body": "",
-        "endpoint": "https://api.open-meteo.com/v1/forecast?latitude={{station.httpResponse.data.latitude}}&longitude={{station.httpResponse.data.longitude}}&current=temperature_2m,wind_speed_10m",
+        "endpoint": "https://api.open-meteo.com/v1/forecast?latitude={{station.httpResponse.data.iss_position.latitude}}&longitude={{station.httpResponse.data.iss_position.longitude}}&current=temperature_2m,wind_speed_10m",
         "headers": [
           {
             "key": "Accept",
@@ -190,6 +190,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Weather below",
+        "timeoutSeconds": 10,
         "variableName": "landWeather"
       }
     },
@@ -202,7 +203,7 @@
       },
       "data": {
         "body": "",
-        "endpoint": "https://marine-api.open-meteo.com/v1/marine?latitude={{station.httpResponse.data.latitude}}&longitude={{station.httpResponse.data.longitude}}&current=wave_height",
+        "endpoint": "https://marine-api.open-meteo.com/v1/marine?latitude={{station.httpResponse.data.iss_position.latitude}}&longitude={{station.httpResponse.data.iss_position.longitude}}&current=wave_height",
         "headers": [
           {
             "key": "Accept",
@@ -212,6 +213,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Waves below",
+        "timeoutSeconds": 10,
         "variableName": "seaState"
       }
     },
@@ -227,31 +229,27 @@
         "fields": [
           {
             "name": "Space station",
-            "value": "{{#if station.ok}}{{station.httpResponse.data.altitude}} km up, moving at {{station.httpResponse.data.velocity}} km/h{{else}}No answer right now{{/if}}"
-          },
-          {
-            "name": "Position",
-            "value": "{{#if station.ok}}{{station.httpResponse.data.latitude}}, {{station.httpResponse.data.longitude}}{{else}}Unknown{{/if}}"
+            "value": "{{#if station.httpResponse.data.iss_position.latitude}}Right above {{station.httpResponse.data.iss_position.latitude}}, {{station.httpResponse.data.iss_position.longitude}}{{else}}No answer right now{{/if}}"
           },
           {
             "name": "Flying over",
-            "value": "{{#if isOverLand.result}}Land, country {{place.httpResponse.data.country_code}}{{else}}{{#if place.ok}}The ocean{{else}}Unknown{{/if}}{{/if}}"
+            "value": "{{#if ground.httpResponse.data.elevation.0 includeZero=true}}{{#if isOverLand.result}}Land, about {{ground.httpResponse.data.elevation.0}} m above sea level{{else}}The sea{{/if}}{{else}}Unknown{{/if}}"
           },
           {
             "name": "Conditions below",
-            "value": "{{#if isOverLand.result}}{{landWeather.httpResponse.data.current.temperature_2m}} °C on the ground{{else}}Waves of {{seaState.httpResponse.data.current.wave_height}} m{{/if}}"
+            "value": "{{#if isOverLand.result}}{{#if landWeather.httpResponse.data.current.temperature_2m includeZero=true}}{{landWeather.httpResponse.data.current.temperature_2m}} °C on the ground{{else}}No weather report for this spot{{/if}}{{else}}{{#if seaState.httpResponse.data.current.wave_height includeZero=true}}Waves of {{seaState.httpResponse.data.current.wave_height}} m{{else}}No wave report for this spot{{/if}}{{/if}}"
           },
           {
             "name": "Strongest quake this month",
-            "value": "{{#if quakes.ok}}Magnitude {{quakes.httpResponse.data.features.0.properties.mag}}, {{quakes.httpResponse.data.features.0.properties.place}}{{else}}No answer right now{{/if}}"
+            "value": "{{#if quakes.httpResponse.data.features.0.properties.mag}}Magnitude {{quakes.httpResponse.data.features.0.properties.mag}}{{#if quakes.httpResponse.data.features.0.properties.place}}, {{quakes.httpResponse.data.features.0.properties.place}}{{/if}}{{else}}No answer right now{{/if}}"
           },
           {
             "name": "Weather at the quake",
-            "value": "{{#if isMajorQuake.result}}{{quakeWeather.httpResponse.data.current.temperature_2m}} °C{{else}}Not checked, because it was not a big one{{/if}}"
+            "value": "{{#if isMajorQuake.result}}{{#if quakeWeather.httpResponse.data.current.temperature_2m includeZero=true}}{{quakeWeather.httpResponse.data.current.temperature_2m}} °C{{else}}No weather report for this spot{{/if}}{{else}}{{#if quakes.httpResponse.data.features.0.properties.mag}}Not checked, because it was not a big one{{else}}Not checked{{/if}}{{/if}}"
           },
           {
             "name": "Space news",
-            "value": "{{#each spaceNews.httpResponse.data.hits}}• {{title}}\n{{/each}}"
+            "value": "{{#each spaceNews.httpResponse.data.hits}}• {{title}}\n{{else}}No news right now{{/each}}"
           }
         ],
         "mode": "fields",
@@ -275,7 +273,7 @@
     },
     {
       "from": "station",
-      "to": "place"
+      "to": "ground"
     },
     {
       "from": "quakes",
@@ -286,7 +284,7 @@
       "to": "report"
     },
     {
-      "from": "place",
+      "from": "ground",
       "to": "isOverLand"
     },
     {

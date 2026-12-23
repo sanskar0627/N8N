@@ -10,15 +10,19 @@ import {
 } from "../src/features/editor/lib/node-catalog";
 import { getNodeHints } from "../src/features/editor/lib/node-hints";
 import { getSetupTasks } from "../src/features/editor/lib/setup-guide";
+import { getStepName } from "../src/features/editor/lib/step-name";
 import { getUpstreamVariables } from "../src/features/editor/lib/variables";
 import { isAiNodeType } from "../src/features/executions/components/ai-node/config";
 import { aiNodeFormSchema } from "../src/features/executions/components/ai-node/schema";
+import { airtableFormSchema } from "../src/features/executions/components/airtable/schema";
 import { conditionFormSchema } from "../src/features/executions/components/condition/schema";
 import { emailFormSchema } from "../src/features/executions/components/email/schema";
 import { githubIssueFormSchema } from "../src/features/executions/components/github-issue/schema";
 import { httpRequestFormSchema } from "../src/features/executions/components/http-request/schema";
 import { notionFormSchema } from "../src/features/executions/components/notion/schema";
+import { setDataFormSchema } from "../src/features/executions/components/set-data/schema";
 import { telegramFormSchema } from "../src/features/executions/components/telegram/schema";
+import { waitFormSchema } from "../src/features/executions/components/wait/schema";
 import { isWebhookMessageNodeType } from "../src/features/executions/components/webhook-message/config";
 import { webhookMessageFormSchema } from "../src/features/executions/components/webhook-message/schema";
 import { getBranch } from "../src/features/executions/lib/branches";
@@ -38,6 +42,7 @@ import {
   WORKFLOW_TEMPLATES,
 } from "../src/features/workflows/templates";
 import { NodeType } from "../src/generated/prisma/enums";
+import { assertTidyLayout } from "./layout-checks";
 
 const PERSONAL_SETUP = [
   "Add a credential",
@@ -45,6 +50,7 @@ const PERSONAL_SETUP = [
   "Choose a chat",
   "Choose a repository",
   "Choose a database",
+  "Choose a table",
 ];
 
 const withCredentials = <
@@ -62,13 +68,9 @@ const withCredentials = <
             ...(node.data.to === "" ? { to: "me@test.dev" } : {}),
             ...(node.data.chatId === "" ? { chatId: "42" } : {}),
             ...(node.data.repo === "" ? { repo: "octo/shop" } : {}),
-            ...(node.data.dataSourceId === ""
-              ? {
-                  dataSourceId: "d",
-                  fields: [
-                    { id: "t", name: "Name", type: "title", value: "x" },
-                  ],
-                }
+            ...(node.data.dataSourceId === "" ? { dataSourceId: "d" } : {}),
+            ...(node.data.baseId === ""
+              ? { baseId: "app12345678", tableId: "tbl12345678" }
               : {}),
           },
         }
@@ -82,6 +84,9 @@ const OTHER_SCHEMAS: Partial<Record<NodeType, ZodType>> = {
   [NodeType.EMAIL]: emailFormSchema,
   [NodeType.GITHUB_ISSUE]: githubIssueFormSchema,
   [NodeType.NOTION]: notionFormSchema,
+  [NodeType.AIRTABLE]: airtableFormSchema,
+  [NodeType.SET_DATA]: setDataFormSchema,
+  [NodeType.WAIT]: waitFormSchema,
 };
 
 const build = (template: (typeof WORKFLOW_TEMPLATES)[number]) => {
@@ -112,11 +117,11 @@ test("templates have unique ids and names that can be saved", () => {
   }
 });
 
-test("at least two templates run without any setup", () => {
+test("at least eight templates run without any setup", () => {
   const ready = WORKFLOW_TEMPLATES.filter(
     (template) => getSetupTasks(build(template).nodes).length === 0,
   );
-  assert.ok(ready.length >= 2);
+  assert.ok(ready.length >= 8);
   for (const template of ready) {
     assert.deepEqual(getTemplateNeeds(template), []);
     assert.equal(template.steps[0].type, NodeType.MANUAL_TRIGGER);
@@ -161,6 +166,11 @@ for (const template of WORKFLOW_TEMPLATES) {
     );
     assert.equal(plan.length, nodes.length);
     assert.deepEqual(getNodeHints(withCredentials(nodes), edges), {});
+
+    const names = nodes.map(getStepName);
+    assert.ok(names.every(Boolean), "every step has a name");
+    assert.equal(new Set(names).size, names.length);
+    assertTidyLayout({ nodes, edges });
   });
 
   test(`template "${template.id}" passes its own step forms`, () => {

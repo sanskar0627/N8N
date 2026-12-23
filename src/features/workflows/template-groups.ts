@@ -33,6 +33,13 @@ export type TemplateSummary = {
   needs: string[];
 };
 
+const READY_WORDS = "works right away without a key";
+
+const hasWord = (text: string, word: string) =>
+  word.length > 2
+    ? text.includes(word)
+    : text.split(/[^\p{L}\p{N}]+/u).some((part) => part.startsWith(word));
+
 export const findTemplates = <T extends TemplateSummary>(
   templates: readonly T[],
   { search, group }: { search: string; group: TemplateGroupId | null },
@@ -44,10 +51,10 @@ export const findTemplates = <T extends TemplateSummary>(
       template.name,
       template.benefit,
       ...template.icons.map(({ label }) => label),
-      ...template.needs,
+      ...(template.needs.length > 0 ? template.needs : [READY_WORDS]),
     ]
       .join(" ")
       .toLowerCase();
-    return words.every((word) => text.includes(word));
+    return words.every((word) => hasWord(text, word));
   });
 };

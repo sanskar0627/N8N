@@ -33,6 +33,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Look up the project",
+        "timeoutSeconds": 10,
         "variableName": "repo"
       }
     },
@@ -55,6 +56,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Community health",
+        "timeoutSeconds": 10,
         "variableName": "community"
       }
     },
@@ -77,6 +79,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Latest release",
+        "timeoutSeconds": 10,
         "variableName": "release"
       }
     },
@@ -99,6 +102,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Weekly downloads",
+        "timeoutSeconds": 10,
         "variableName": "downloads"
       }
     },
@@ -152,6 +156,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Open issues",
+        "timeoutSeconds": 10,
         "variableName": "openIssues"
       }
     },
@@ -174,6 +179,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Find alternatives",
+        "timeoutSeconds": 10,
         "variableName": "alternatives"
       }
     },
@@ -217,6 +223,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Oldest open issues",
+        "timeoutSeconds": 10,
         "variableName": "oldBugs"
       }
     },
@@ -239,6 +246,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Top contributors",
+        "timeoutSeconds": 10,
         "variableName": "topPeople"
       }
     },
@@ -254,35 +262,35 @@
         "fields": [
           {
             "name": "Project",
-            "value": "{{repo.httpResponse.data.full_name}}"
+            "value": "{{#if repo.httpResponse.data.full_name includeZero=true}}{{repo.httpResponse.data.full_name}}{{else}}Unknown{{/if}}"
           },
           {
             "name": "Verdict",
-            "value": "{{#if isHealthy.result}}{{#if hasBacklog.result}}Adopt, but expect a long issue queue{{else}}Adopt{{/if}}{{else}}{{#if repo.ok}}Look at the alternatives first{{else}}GitHub did not answer, try again later{{/if}}{{/if}}"
+            "value": "{{#if isHealthy.result}}{{#if hasBacklog.result}}Adopt, but expect a long issue queue{{else}}Adopt{{/if}}{{else}}{{#if repo.httpResponse.data.full_name}}Look at the alternatives first{{else}}GitHub did not answer, try again later{{/if}}{{/if}}"
           },
           {
             "name": "Stars",
-            "value": "{{repo.httpResponse.data.stargazers_count}}"
+            "value": "{{#if repo.httpResponse.data.stargazers_count includeZero=true}}{{repo.httpResponse.data.stargazers_count}}{{else}}Unknown{{/if}}"
           },
           {
             "name": "Community score",
-            "value": "{{community.httpResponse.data.health_percentage}} of 100"
+            "value": "{{#if community.httpResponse.data.health_percentage includeZero=true}}{{community.httpResponse.data.health_percentage}} of 100{{else}}Unknown{{/if}}"
           },
           {
             "name": "Latest release",
-            "value": "{{release.httpResponse.data.tag_name}}"
+            "value": "{{#if release.httpResponse.data.tag_name}}{{release.httpResponse.data.tag_name}}{{else}}None found{{/if}}"
           },
           {
             "name": "Downloads last week",
-            "value": "{{downloads.httpResponse.data.downloads}}"
+            "value": "{{#if downloads.httpResponse.data.downloads includeZero=true}}{{downloads.httpResponse.data.downloads}}{{else}}Unknown{{/if}}"
           },
           {
             "name": "Open issues",
-            "value": "{{#if isHealthy.result}}{{openIssues.httpResponse.data.total_count}}{{else}}Not checked{{/if}}"
+            "value": "{{#if isHealthy.result}}{{#if openIssues.httpResponse.data.total_count includeZero=true}}{{openIssues.httpResponse.data.total_count}}{{else}}Unknown{{/if}}{{else}}Not checked{{/if}}"
           },
           {
             "name": "Worth a look",
-            "value": "{{#if isHealthy.result}}{{#if hasBacklog.result}}Oldest open issues:\n{{#each oldBugs.httpResponse.data.items}}• {{title}}\n{{/each}}{{else}}Top contributors: {{#each topPeople.httpResponse.data}}{{#unless @first}}, {{/unless}}{{login}}{{/each}}{{/if}}{{else}}Alternatives: {{#each alternatives.httpResponse.data.items}}{{#unless @first}}, {{/unless}}{{full_name}}{{/each}}{{/if}}"
+            "value": "{{#if isHealthy.result}}{{#if hasBacklog.result}}Oldest open issues:\n{{#each oldBugs.httpResponse.data.items}}• {{title}}\n{{else}}No answer right now{{/each}}{{else}}Top contributors: {{#each topPeople.httpResponse.data}}{{#unless @first}}, {{/unless}}{{login}}{{else}}unknown{{/each}}{{/if}}{{else}}Alternatives: {{#each alternatives.httpResponse.data.items}}{{#unless @first}}, {{/unless}}{{full_name}}{{else}}none found{{/each}}{{/if}}"
           }
         ],
         "mode": "fields",

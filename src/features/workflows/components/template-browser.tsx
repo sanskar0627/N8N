@@ -379,7 +379,13 @@ export const TemplateBrowser = ({
     <>
       {modal}
       <div className="space-y-5">
-        <div className="flex flex-col gap-2.5 lg:flex-row-reverse lg:items-center lg:justify-between">
+        <div
+          className={cn(
+            "flex flex-col gap-2.5",
+            size === "lg" &&
+              "lg:flex-row-reverse lg:items-center lg:justify-between",
+          )}
+        >
           <div className="flex shrink-0 items-center gap-2">
             <EntitySearch
               value={search}

@@ -33,21 +33,46 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Top story today",
+        "timeoutSeconds": 10,
         "variableName": "topStory"
+      }
+    },
+    {
+      "id": "topic",
+      "type": "SET_DATA",
+      "position": {
+        "x": 440,
+        "y": 160
+      },
+      "data": {
+        "content": "",
+        "fields": [
+          {
+            "name": "title",
+            "value": "{{#if topStory.httpResponse.data.hits.0.title}}{{topStory.httpResponse.data.hits.0.title}}{{else}}Letting AI write most of our tests{{/if}}"
+          },
+          {
+            "name": "link",
+            "value": "{{#if topStory.httpResponse.data.hits.0.url}}{{topStory.httpResponse.data.hits.0.url}}{{/if}}"
+          }
+        ],
+        "mode": "fields",
+        "stepName": "Pick the topic",
+        "variableName": "topic"
       }
     },
     {
       "id": "optimist",
       "type": "GEMINI",
       "position": {
-        "x": 440,
+        "x": 660,
         "y": 0
       },
       "data": {
         "model": "gemini-3.6-flash",
         "stepName": "The optimist",
         "systemPrompt": "You are the optimist on a technology council. You look for the upside, but you never invent facts.",
-        "userPrompt": "Today's top story among developers:\n\n{{topStory.httpResponse.data.hits.0.title}}\n{{topStory.httpResponse.data.hits.0.url}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
+        "userPrompt": "Today's topic among developers:\n\n{{topic.title}}{{#if topic.link}}\n{{topic.link}}{{/if}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
         "variableName": "optimist"
       }
     },
@@ -55,14 +80,14 @@
       "id": "sceptic",
       "type": "ANTHROPIC",
       "position": {
-        "x": 440,
+        "x": 660,
         "y": 160
       },
       "data": {
         "model": "claude-sonnet-5-6",
         "stepName": "The sceptic",
         "systemPrompt": "You are the sceptic on a technology council. You look for cost and risk, but you never invent facts.",
-        "userPrompt": "Today's top story among developers:\n\n{{topStory.httpResponse.data.hits.0.title}}\n{{topStory.httpResponse.data.hits.0.url}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
+        "userPrompt": "Today's topic among developers:\n\n{{topic.title}}{{#if topic.link}}\n{{topic.link}}{{/if}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
         "variableName": "sceptic"
       }
     },
@@ -70,14 +95,14 @@
       "id": "engineer",
       "type": "OPENAI",
       "position": {
-        "x": 440,
+        "x": 660,
         "y": 320
       },
       "data": {
         "model": "nvidia/nemotron-3.5-lightning:free",
         "stepName": "The engineer",
         "systemPrompt": "You are the hands-on engineer on a technology council. You care about effort and maintenance, and you never invent facts.",
-        "userPrompt": "Today's top story among developers:\n\n{{topStory.httpResponse.data.hits.0.title}}\n{{topStory.httpResponse.data.hits.0.url}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
+        "userPrompt": "Today's topic among developers:\n\n{{topic.title}}{{#if topic.link}}\n{{topic.link}}{{/if}}\n\nShould a small software team act on this in the next month? Pick YES or NO first, then give your best reason. At most 60 words, plain text.",
         "variableName": "engineer"
       }
     },
@@ -85,14 +110,14 @@
       "id": "judge",
       "type": "GEMINI",
       "position": {
-        "x": 660,
+        "x": 880,
         "y": 160
       },
       "data": {
         "model": "gemini-3.6-flash",
         "stepName": "The judge",
         "systemPrompt": "You are a fair judge. Weigh the arguments, not the style.",
-        "userPrompt": "Three advisers answered the same question about this story: {{topStory.httpResponse.data.hits.0.title}}\n\nOptimist:\n{{optimist.geminiResponse}}\n\nSceptic:\n{{sceptic.anthropicResponse}}\n\nEngineer:\n{{engineer.openAIResponse}}\n\nStart your reply with one word: AGREE if all three gave the same YES or NO, otherwise SPLIT. Then, on a new line, name the adviser with the best argument and give the final decision in at most two sentences. Plain text only.",
+        "userPrompt": "Three advisers answered the same question about this topic: {{topic.title}}\n\nOptimist:\n{{optimist.geminiResponse}}\n\nSceptic:\n{{sceptic.anthropicResponse}}\n\nEngineer:\n{{engineer.openAIResponse}}\n\nStart your reply with one word: AGREE if all three gave the same YES or NO, otherwise SPLIT. Then, on a new line, name the adviser with the best argument and give the final decision in at most two sentences. Plain text only.",
         "variableName": "judge"
       }
     },
@@ -100,7 +125,7 @@
       "id": "isAgreed",
       "type": "CONDITION",
       "position": {
-        "x": 880,
+        "x": 1100,
         "y": 160
       },
       "data": {
@@ -121,11 +146,11 @@
       "id": "verdictPost",
       "type": "DISCORD",
       "position": {
-        "x": 1100,
+        "x": 1320,
         "y": 80
       },
       "data": {
-        "content": "**The council agrees**\n{{topStory.httpResponse.data.hits.0.title}}\n\n{{judge.geminiResponse}}",
+        "content": "**The council agrees**\n{{topic.title}}\n\n{{judge.geminiResponse}}",
         "stepName": "Post the verdict",
         "variableName": "verdictPost"
       }
@@ -134,14 +159,14 @@
       "id": "tieBreaker",
       "type": "GEMINI",
       "position": {
-        "x": 1100,
+        "x": 1320,
         "y": 240
       },
       "data": {
         "model": "gemini-3.6-flash",
         "stepName": "Suggest an experiment",
         "systemPrompt": "You turn disagreements into small, cheap tests.",
-        "userPrompt": "The council is split on this story: {{topStory.httpResponse.data.hits.0.title}}\n\nThe judge said:\n{{judge.geminiResponse}}\n\nSuggest one cheap experiment that would settle the question within a week. At most 60 words, plain text.",
+        "userPrompt": "The council is split on this topic: {{topic.title}}\n\nThe judge said:\n{{judge.geminiResponse}}\n\nSuggest one cheap experiment that would settle the question within a week. At most 60 words, plain text.",
         "variableName": "tieBreaker"
       }
     },
@@ -149,11 +174,11 @@
       "id": "debatePost",
       "type": "DISCORD",
       "position": {
-        "x": 1320,
+        "x": 1540,
         "y": 240
       },
       "data": {
-        "content": "**The council is split**\n{{topStory.httpResponse.data.hits.0.title}}\n\n{{judge.geminiResponse}}\n\n**How to settle it**\n{{tieBreaker.geminiResponse}}",
+        "content": "**The council is split**\n{{topic.title}}\n\n{{judge.geminiResponse}}\n\n**How to settle it**\n{{tieBreaker.geminiResponse}}",
         "stepName": "Post the debate",
         "variableName": "debatePost"
       }
@@ -166,14 +191,18 @@
     },
     {
       "from": "topStory",
+      "to": "topic"
+    },
+    {
+      "from": "topic",
       "to": "optimist"
     },
     {
-      "from": "topStory",
+      "from": "topic",
       "to": "sceptic"
     },
     {
-      "from": "topStory",
+      "from": "topic",
       "to": "engineer"
     },
     {

@@ -52,6 +52,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Is our site up?",
+        "timeoutSeconds": 10,
         "variableName": "website"
       }
     },
@@ -74,6 +75,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Is GitHub up?",
+        "timeoutSeconds": 10,
         "variableName": "githubStatus"
       }
     },
@@ -96,6 +98,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Is Cloudflare up?",
+        "timeoutSeconds": 10,
         "variableName": "cloudflareStatus"
       }
     },
@@ -118,6 +121,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Are payments up?",
+        "timeoutSeconds": 10,
         "variableName": "paymentsApi"
       }
     },
@@ -168,7 +172,7 @@
         "model": "gemini-3.6-flash",
         "stepName": "Write the incident note",
         "systemPrompt": "You are the incident commander for a small online product. Be calm and precise, and only use the facts given.",
-        "userPrompt": "Write an incident note from these checks.\n\nOur website: working {{website.ok}}, problem: {{website.error}}\nOur payments service: working {{paymentsApi.ok}}, problem: {{paymentsApi.error}}\nGitHub: {{githubStatus.httpResponse.data.status.description}}\nCloudflare: {{cloudflareStatus.httpResponse.data.status.description}}\n\nStart with one word: CRITICAL if our website or our payments service is not working, otherwise MINOR. Then, on new lines, say what is affected, the likely cause, and the first thing to check. At most 90 words, plain text.",
+        "userPrompt": "Write an incident note from these checks.\n\nOur website: {{#if website.ok}}working{{else}}not working{{#if website.error}}: {{website.error}}{{/if}}{{/if}}\nOur payments service: {{#if paymentsApi.ok}}working{{else}}not working{{#if paymentsApi.error}}: {{paymentsApi.error}}{{/if}}{{/if}}\nGitHub: {{#if githubStatus.httpResponse.data.status.description}}{{githubStatus.httpResponse.data.status.description}}{{else}}its status page did not answer{{/if}}\nCloudflare: {{#if cloudflareStatus.httpResponse.data.status.description}}{{cloudflareStatus.httpResponse.data.status.description}}{{else}}its status page did not answer{{/if}}\n\nStart with one word: CRITICAL if our website or our payments service is not working, otherwise MINOR. Then, on new lines, say what is affected, the likely cause, and the first thing to check. At most 90 words, plain text.",
         "variableName": "incidentNote"
       }
     },
@@ -229,7 +233,7 @@
         "y": 80
       },
       "data": {
-        "content": "{{incidentNote.geminiResponse}}\n\nWebsite: {{website.error}}\nPayments: {{paymentsApi.error}}",
+        "content": "{{incidentNote.geminiResponse}}\n\nWebsite: {{#if website.ok}}working{{else}}not working{{#if website.error}}: {{website.error}}{{/if}}{{/if}}\nPayments: {{#if paymentsApi.ok}}working{{else}}not working{{#if paymentsApi.error}}: {{paymentsApi.error}}{{/if}}{{/if}}",
         "from": "",
         "replyTo": "",
         "stepName": "Email the team",

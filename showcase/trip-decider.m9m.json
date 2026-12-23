@@ -33,6 +33,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Find Tokyo",
+        "timeoutSeconds": 10,
         "variableName": "tokyo"
       }
     },
@@ -55,6 +56,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Find Lisbon",
+        "timeoutSeconds": 10,
         "variableName": "lisbon"
       }
     },
@@ -77,6 +79,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Tokyo forecast",
+        "timeoutSeconds": 10,
         "variableName": "tokyoWeather"
       }
     },
@@ -99,6 +102,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Lisbon forecast",
+        "timeoutSeconds": 10,
         "variableName": "lisbonWeather"
       }
     },
@@ -147,6 +151,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Air in Tokyo",
+        "timeoutSeconds": 10,
         "variableName": "tokyoAir"
       }
     },
@@ -195,6 +200,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Yen to rupees",
+        "timeoutSeconds": 10,
         "variableName": "yenRate"
       }
     },
@@ -217,6 +223,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Euro to rupees",
+        "timeoutSeconds": 10,
         "variableName": "euroRate"
       }
     },
@@ -239,6 +246,7 @@
         "keepGoing": true,
         "method": "GET",
         "stepName": "Something to read",
+        "timeoutSeconds": 10,
         "variableName": "homeReading"
       }
     },
@@ -250,7 +258,7 @@
         "y": 240
       },
       "data": {
-        "content": "{{#if isTokyoNice.result}}Go to Tokyo!\nAir quality index: {{tokyoAir.httpResponse.data.current.us_aqi}} (under 50 is good)\nOne yen is {{yenRate.httpResponse.data.rates.INR}} rupees\n{{else}}{{#if isLisbonNice.result}}Go to Lisbon!\nOne euro is {{euroRate.httpResponse.data.rates.INR}} rupees\n{{else}}{{#if lisbonWeather.ok}}Stay in and read:\n{{#each homeReading.httpResponse.data.hits}}• {{title}}\n{{/each}}{{else}}No forecast right now. Try again later.\n{{/if}}{{/if}}{{/if}}\nTokyo today: {{tokyoWeather.httpResponse.data.daily.temperature_2m_max.0}} °C, {{tokyoWeather.httpResponse.data.daily.precipitation_probability_max.0}}% chance of rain\nLisbon today: {{lisbonWeather.httpResponse.data.daily.temperature_2m_max.0}} °C, {{lisbonWeather.httpResponse.data.daily.precipitation_probability_max.0}}% chance of rain",
+        "content": "{{#if isTokyoNice.result}}Go to Tokyo!\n{{#if tokyoAir.httpResponse.data.current.us_aqi includeZero=true}}Air quality index: {{tokyoAir.httpResponse.data.current.us_aqi}} (under 50 is good)\n{{/if}}{{#if yenRate.httpResponse.data.rates.INR}}One yen is {{yenRate.httpResponse.data.rates.INR}} rupees\n{{/if}}{{else}}{{#if isLisbonNice.result}}Go to Lisbon!\n{{#if euroRate.httpResponse.data.rates.INR}}One euro is {{euroRate.httpResponse.data.rates.INR}} rupees\n{{/if}}{{else}}{{#if lisbonWeather.ok}}Stay in and read:\n{{#each homeReading.httpResponse.data.hits}}• {{title}}\n{{else}}Any good book will do.\n{{/each}}{{else}}No forecast right now. Try again later.\n{{/if}}{{/if}}{{/if}}\nTokyo today: {{#if tokyoWeather.httpResponse.data.daily.temperature_2m_max.0 includeZero=true}}{{tokyoWeather.httpResponse.data.daily.temperature_2m_max.0}} °C{{#if tokyoWeather.httpResponse.data.daily.precipitation_probability_max.0 includeZero=true}}, {{tokyoWeather.httpResponse.data.daily.precipitation_probability_max.0}}% chance of rain{{/if}}{{else}}no forecast{{/if}}\nLisbon today: {{#if lisbonWeather.httpResponse.data.daily.temperature_2m_max.0 includeZero=true}}{{lisbonWeather.httpResponse.data.daily.temperature_2m_max.0}} °C{{#if lisbonWeather.httpResponse.data.daily.precipitation_probability_max.0 includeZero=true}}, {{lisbonWeather.httpResponse.data.daily.precipitation_probability_max.0}}% chance of rain{{/if}}{{else}}no forecast{{/if}}",
         "fields": [],
         "mode": "text",
         "stepName": "Trip card",

@@ -31,13 +31,13 @@ To keep your own changes, use **Download** in the workflow's menu. The file hold
 - Keep the Runs page open in a second tab.
 - GitHub allows 60 requests an hour per address without a key, and one Open-source radar run makes up to 5. Run it a few times, not twenty.
 
-If a public service is down, the run still finishes. Its request steps use **Keep going if the request fails**, so the report shows an empty value instead of an error. The reports themselves are written by M9M with **Write text** steps and need no service.
+If a public service is down, the run still finishes. Its request steps use **Keep going if the request fails**, and the reports say so in words, such as "No answer right now". The reports themselves are written by M9M with **Write text** steps and need no service.
 
 ---
 
 ## 1. Mission control
 
-**Pitch.** "One click tells me what is happening above and on Earth right now. It finds the space station, checks if it is over land or sea, picks the right weather service, looks at the strongest earthquake of the month, reads the space news, and puts it all in one report."
+**Pitch.** "One click tells me what is happening above and on Earth right now. It finds the space station, checks if there is land or sea below it, asks for the weather or the waves at that spot, looks at the strongest earthquake of the month, reads the space news, and puts it all in one report."
 
 **Click.** Run workflow. Point at the Yes and No labels, then at the step marked Skipped. Open the run and expand **Mission report**.
 
@@ -45,8 +45,9 @@ If a public service is down, the run still finishes. Its request steps use **Kee
 
 **Likely questions**
 
-- *Do the three rows run at the same time?* No. The canvas shows dependencies. The engine sorts the steps so each runs after everything it needs, then runs them one by one. That keeps order and logs simple. Running independent rows in parallel is the next step.
+- *Do the three rows run at the same time?* Yes. A step starts as soon as everything it needs has finished, so independent rows run together.
 - *What happens where two paths meet?* The step runs once, if at least one path reached it. If every path into it was skipped, it is skipped too.
+- *How do you know it is over land?* The elevation service returns 0 for the sea and the height of the ground for land. Land below sea level, such as parts of the Netherlands, counts as sea. That is good enough for this.
 - *How does the canvas know the status?* The browser holds one Server-Sent Events connection per open workflow. A new connection first gets a replay of the latest run, so a reload in the middle of a run does not lose anything.
 
 ## 2. Open-source radar
@@ -61,7 +62,7 @@ If a public service is down, the run still finishes. Its request steps use **Kee
 
 - *Can a user reach your internal network with the HTTP step?* That is server-side request forgery, and it is blocked. Private, loopback and cloud metadata addresses are refused. The name is resolved once and the connection is pinned to that address, so DNS cannot change in between. Every redirect is checked again.
 - *What about a huge or slow answer?* Answers stop at 1 MB. Every step stops at 60 seconds.
-- *Why no GitHub key?* Public data allows a small number of calls without one. A key raises that limit. Today it would go in a request header, which is kept out of downloads but is not encrypted like a credential. A credential type for HTTP requests is the fix I would make.
+- *Why no GitHub key?* Public data allows a small number of calls without one. A key raises that limit. Open the step and press **Add key**. The key is encrypted, never sent back to the browser, left out of copies and downloads, dropped when the server redirects to another site, and hidden if an answer repeats it.
 
 ## 3. Trip decider
 
@@ -91,6 +92,7 @@ If a public service is down, the run still finishes. Its request steps use **Kee
 
 - *Where are the API keys?* In the database, encrypted with AES-256-GCM. The encryption key lives in the server's environment. Keys are decrypted only when a step runs, and are never sent back to the browser.
 - *What if the model ignores the format?* The condition only checks whether the answer starts with AGREE. Anything else takes the No path, which is the careful one. A stricter version would use structured output.
+- *What if the news service is down?* The step **Pick the topic** falls back to a fixed question, so the council always has something to discuss.
 - *What if one provider is down?* The run stops there, keeps the finished results and shows the reason in plain words. Only request steps can keep going after a failure today.
 
 ## 5. Incident commander
@@ -150,12 +152,12 @@ Send the same command again. The answer says `"duplicate":true` and no second ru
 
 ## Public services used
 
-All are called over HTTPS without a key.
+All are called without a key, and over HTTPS except `api.open-notify.org`, which only offers HTTP.
 
 | Address | Fields used |
 | --- | --- |
-| `api.wheretheiss.at/v1/satellites/25544` | `latitude`, `longitude`, `altitude`, `velocity` |
-| `api.wheretheiss.at/v1/coordinates/{lat},{lon}` | `country_code` (`??` over the sea) |
+| `http://api.open-notify.org/iss-now.json` | `iss_position.latitude`, `iss_position.longitude` (both as text) |
+| `api.open-meteo.com/v1/elevation` | `elevation[0]` (`0` over the sea, above `0` over land) |
 | `api.open-meteo.com/v1/forecast` | `current.temperature_2m`, `daily.temperature_2m_max[0]`, `daily.precipitation_probability_max[0]` |
 | `marine-api.open-meteo.com/v1/marine` | `current.wave_height` |
 | `air-quality-api.open-meteo.com/v1/air-quality` | `current.us_aqi` |
