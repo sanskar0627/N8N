@@ -1,31 +1,23 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import { WorkflowIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import type React from "react";
-import { useRef } from "react";
+import { useState } from "react";
 import {
-  EmptyView,
   EntityContainer,
   EntityCreateButton,
   EntityHeader,
-  EntityItem,
   EntityList,
   EntityListSkeleton,
   EntityPagination,
   EntitySearch,
   NoResultsView,
 } from "@/components/entity-components";
-import { RelativeTime } from "@/components/relative-time";
-import type { Workflow } from "@/generated/prisma/client";
 import { useEntitySearch } from "@/hooks/use-entity-search";
 import { usePageCorrection } from "@/hooks/use-page-correction";
-import { useUpgradeModal } from "@/hooks/use-upgrade-modal";
-import { useTRPC } from "@/trpc/client";
-import { useCreateWorkflow, useRemoveWorkflow } from "../hooks/use-workflows";
 import { useWorkflowsParams } from "../hooks/use-workflows-params";
+import { TemplateDialog, TemplateGrid } from "./template-picker";
 import { useWorkflowList } from "./use-workflow-list";
+import { WorkflowItem } from "./workflow-item";
 
 export const WorkflowsSearch = () => {
   const [params, setParams] = useWorkflowsParams();
@@ -73,48 +65,21 @@ export const WorkflowsList = () => {
 export const WorkflowsHeader = () => (
   <EntityHeader
     title="Workflows"
-    description="Create and manage your workflows"
+    description="Steps that run for you, one after another"
   />
 );
 
-const useCreateAndOpenWorkflow = () => {
-  const createWorkflow = useCreateWorkflow();
-  const router = useRouter();
-  const { handleError, modal } = useUpgradeModal();
-  const isBusy = useRef(false);
-
-  const create = () => {
-    if (isBusy.current) return;
-    isBusy.current = true;
-
-    createWorkflow.mutate(undefined, {
-      onSuccess: (data) => router.push(`/workflows/${data.id}`),
-      onError: (error) => {
-        isBusy.current = false;
-        handleError(error);
-      },
-    });
-  };
-
-  return {
-    modal,
-    create,
-    isPending: createWorkflow.isPending || createWorkflow.isSuccess,
-  };
-};
-
 export const WorkflowsCreateButton = ({ disabled }: { disabled?: boolean }) => {
-  const { create, isPending, modal } = useCreateAndOpenWorkflow();
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
     <>
-      {modal}
       <EntityCreateButton
         label="New workflow"
-        onClick={create}
+        onClick={() => setIsOpen(true)}
         disabled={disabled}
-        isCreating={isPending}
       />
+      <TemplateDialog open={isOpen} onOpenChange={setIsOpen} />
     </>
   );
 };
@@ -139,58 +104,20 @@ export const WorkflowsLoading = () => (
   <EntityListSkeleton label="Loading workflows" />
 );
 
-export const WorkflowsEmpty = () => {
-  const { create, isPending, modal } = useCreateAndOpenWorkflow();
-
-  return (
-    <>
-      {modal}
-      <EmptyView
-        onNew={create}
-        isPending={isPending}
-        title="No workflows yet"
-        actionLabel="Create your first workflow"
-        message="Pick a trigger, connect AI and apps on the canvas, then run it."
-      />
-    </>
-  );
-};
-
-export const WorkflowItem = ({ data }: { data: Workflow }) => {
-  const removeWorkflow = useRemoveWorkflow();
-  const queryClient = useQueryClient();
-  const trpc = useTRPC();
-
-  return (
-    <EntityItem
-      href={`/workflows/${data.id}`}
-      title={data.name}
-      subtitle={
-        <>
-          Updated <RelativeTime value={data.updatedAt} /> · Created{" "}
-          <RelativeTime value={data.createdAt} />
-        </>
-      }
-      image={<WorkflowIcon className="size-4" />}
-      onRemove={() =>
-        removeWorkflow.mutateAsync(
-          { id: data.id },
-          {
-            onError: (error) => {
-              if (error.data?.code === "NOT_FOUND") {
-                queryClient.invalidateQueries(
-                  trpc.workflows.getMany.pathFilter(),
-                );
-              }
-            },
-          },
-        )
-      }
-      removeDescription="Its past executions are deleted too, and any webhook pointing at it stops working. This can't be undone."
-      isRemoving={removeWorkflow.isPending || removeWorkflow.isSuccess}
-    />
-  );
-};
+export const WorkflowsEmpty = () => (
+  <section className="mb-auto space-y-5 pb-4">
+    <div className="space-y-1">
+      <h2 className="text-lg font-semibold tracking-tight">
+        Pick your first workflow
+      </h2>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        A workflow is a chain of steps that runs for you. New here? Choose one
+        that works right away and press run.
+      </p>
+    </div>
+    <TemplateGrid />
+  </section>
+);
 
 export const WorkflowsContainer = ({
   children,

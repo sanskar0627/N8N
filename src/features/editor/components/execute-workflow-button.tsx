@@ -1,53 +1,127 @@
 "use client";
 
+import type { Node } from "@xyflow/react";
 import { FlaskConicalIcon, Loader2Icon } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useEditor } from "@/features/editor/context";
 import { useRunWorkflow } from "@/features/editor/hooks/use-run-workflow";
+import {
+  getNodeDefinition,
+  getNodeLabel,
+} from "@/features/editor/lib/node-catalog";
 import { NodeType } from "@/generated/prisma/enums";
+import { NodeIcon } from "./node-icon";
 
-export const ExecuteWorkflowButton = () => {
-  const { start, isRunning } = useRunWorkflow();
-
-  return (
-    <Button size="lg" onClick={start} disabled={isRunning}>
-      {isRunning ? (
-        <Loader2Icon aria-hidden className="size-4 animate-spin" />
-      ) : (
-        <FlaskConicalIcon aria-hidden className="size-4" />
-      )}
-      {isRunning ? "Running..." : "Execute workflow"}
-    </Button>
-  );
+const TRIGGER_CAUSES: Partial<Record<string, string>> = {
+  [NodeType.SCHEDULE_TRIGGER]: "on its schedule",
+  [NodeType.WEBHOOK_TRIGGER]: "when your link is called",
+  [NodeType.GITHUB_TRIGGER]: "when something happens on GitHub",
+  [NodeType.GOOGLE_FORM_TRIGGER]: "when someone submits your Google Form",
+  [NodeType.STRIPE_TRIGGER]: "when Stripe sends an event",
 };
 
-export const AutomaticRunNotice = ({
-  triggerTypes,
+const RunIcon = ({ isRunning }: { isRunning: boolean }) =>
+  isRunning ? (
+    <Loader2Icon aria-hidden className="size-4 animate-spin" />
+  ) : (
+    <FlaskConicalIcon aria-hidden className="size-4" />
+  );
+
+const Notice = ({
+  message,
+  children,
 }: {
-  triggerTypes: readonly string[];
-}) => {
-  const { addNode } = useEditor();
+  message: string;
+  children: ReactNode;
+}) => (
+  <div className="flex max-w-[calc(100vw-5rem)] flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-md border bg-background px-3 py-2 text-center text-sm shadow-sm">
+    <span className="text-muted-foreground">{message}</span>
+    {children}
+  </div>
+);
+
+export const RunControls = ({ triggers }: { triggers: readonly Node[] }) => {
+  const { addNode, testRunRef } = useEditor();
+  const { start, isRunning } = useRunWorkflow();
+
+  useEffect(() => {
+    testRunRef.current = start;
+    return () => {
+      testRunRef.current = null;
+    };
+  }, [start, testRunRef]);
+
+  if (triggers.length === 0) {
+    return (
+      <Notice message="Add a trigger to run this workflow">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => addNode(NodeType.MANUAL_TRIGGER)}
+        >
+          Add manual trigger
+        </Button>
+      </Notice>
+    );
+  }
+
+  if (triggers.some((node) => node.type === NodeType.MANUAL_TRIGGER)) {
+    return (
+      <Button size="lg" onClick={() => start()} disabled={isRunning}>
+        <RunIcon isRunning={isRunning} />
+        {isRunning ? "Running..." : "Run workflow"}
+      </Button>
+    );
+  }
+
   const causes = [
-    triggerTypes.includes(NodeType.GOOGLE_FORM_TRIGGER) &&
-      "someone submits your Google Form",
-    triggerTypes.includes(NodeType.STRIPE_TRIGGER) && "Stripe sends an event",
-  ].filter(Boolean);
+    ...new Set(
+      triggers.flatMap((node) => TRIGGER_CAUSES[node.type ?? ""] ?? []),
+    ),
+  ];
+  const label = isRunning ? "Running..." : "Run with test data";
 
   return (
-    <div className="flex max-w-[calc(100vw-5rem)] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-md border bg-background px-3 py-2 text-center text-sm shadow-sm">
-      <span className="text-muted-foreground">
-        {causes.length > 0
-          ? `Runs when ${causes.join(" or ")}`
-          : "Add a trigger to run this workflow"}
-      </span>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={() => addNode(NodeType.MANUAL_TRIGGER)}
-      >
-        Add manual trigger
-      </Button>
-    </div>
+    <Notice message={`Runs ${causes.join(" or ")}`}>
+      {triggers.length === 1 ? (
+        <Button
+          type="button"
+          size="sm"
+          disabled={isRunning}
+          onClick={() => start(triggers[0].id)}
+        >
+          <RunIcon isRunning={isRunning} />
+          {label}
+        </Button>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" size="sm" disabled={isRunning}>
+              <RunIcon isRunning={isRunning} />
+              {label}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="center">
+            {triggers.map((node) => (
+              <DropdownMenuItem key={node.id} onSelect={() => start(node.id)}>
+                <NodeIcon
+                  icon={getNodeDefinition(node.type)?.icon ?? "cursor"}
+                  size={16}
+                />
+                As {getNodeLabel(node.type)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </Notice>
   );
 };

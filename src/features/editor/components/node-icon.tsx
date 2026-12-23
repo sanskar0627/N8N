@@ -1,8 +1,22 @@
-import { GlobeIcon, MousePointerIcon } from "lucide-react";
+import {
+  CalendarClockIcon,
+  GithubIcon,
+  GlobeIcon,
+  MousePointerIcon,
+  SplitIcon,
+  WebhookIcon,
+} from "lucide-react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
-const GLYPHS = { globe: GlobeIcon, cursor: MousePointerIcon };
+const GLYPHS = {
+  globe: GlobeIcon,
+  cursor: MousePointerIcon,
+  schedule: CalendarClockIcon,
+  webhook: WebhookIcon,
+  github: GithubIcon,
+  split: SplitIcon,
+};
 
 export const NodeIcon = ({
   icon,

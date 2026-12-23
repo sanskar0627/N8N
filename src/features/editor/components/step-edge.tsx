@@ -9,11 +9,15 @@ import {
 import { XIcon } from "lucide-react";
 import { memo, useState } from "react";
 import { useEditor } from "@/features/editor/context";
+import { useNodeStatus } from "@/features/executions/hooks/use-node-status";
+import { BRANCH_LABELS, isBranch } from "@/features/executions/lib/branches";
 import { cn } from "@/lib/utils";
 
 export const StepEdge = memo(
   ({
     id,
+    source,
+    sourceHandleId,
     sourceX,
     sourceY,
     targetX,
@@ -23,7 +27,12 @@ export const StepEdge = memo(
     selected,
     markerEnd,
   }: EdgeProps) => {
-    const { remove } = useEditor();
+    const { remove, stream } = useEditor();
+    const sourceRun = useNodeStatus(stream, source);
+    const branch = isBranch(sourceHandleId) ? sourceHandleId : null;
+    const isNotTaken =
+      sourceRun?.status === "skipped" ||
+      Boolean(branch && sourceRun?.branch && sourceRun.branch !== branch);
     const [isHovered, setIsHovered] = useState(false);
     const [path, labelX, labelY] = getBezierPath({
       sourceX,
@@ -49,9 +58,27 @@ export const StepEdge = memo(
           className={cn(
             "stroke-[1.5]! transition-[stroke] duration-150",
             isActive ? "stroke-primary!" : "stroke-slate-400!",
+            isNotTaken && !isActive && "opacity-40 [stroke-dasharray:4_4]!",
           )}
         />
         <EdgeLabelRenderer>
+          {branch && (
+            <span
+              style={{
+                transform: `translate(-50%, -50%) translate(${sourceX + 30}px, ${sourceY}px)`,
+              }}
+              className={cn(
+                "pointer-events-none absolute rounded-full border bg-background px-1.5 text-[11px] leading-4 font-medium",
+                isNotTaken
+                  ? "text-muted-foreground opacity-60"
+                  : sourceRun?.branch === branch
+                    ? "border-green-600 text-green-700"
+                    : "text-foreground",
+              )}
+            >
+              {BRANCH_LABELS[branch]}
+            </span>
+          )}
           <button
             type="button"
             tabIndex={isActive ? 0 : -1}

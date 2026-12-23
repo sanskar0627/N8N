@@ -2,15 +2,12 @@ import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import type { Edge, Node } from "@xyflow/react";
 import { after } from "next/server";
-import { generateSlug } from "random-word-slugs";
 import { z } from "zod";
-import { FREE_WORKFLOW_LIMIT } from "@/config/constants";
 import {
   persistNodeSecret,
   readNodeSecret,
 } from "@/features/credentials/lib/node-secret";
-import { isAiNodeType } from "@/features/executions/components/ai-node/config";
-import { isWebhookMessageNodeType } from "@/features/executions/components/webhook-message/config";
+import { reapAbandonedExecutions } from "@/features/executions/lib/execution-store";
 import { redactExecutionOutput } from "@/features/executions/lib/redact-execution-output";
 import { startWorkflow } from "@/features/executions/lib/start-workflow";
 import { executeNodeForTest } from "@/features/executions/lib/test-executor";
@@ -19,19 +16,30 @@ import {
   stripeEventTypesSchema,
   stripeWebhookSecretSchema,
 } from "@/features/triggers/components/stripe-trigger/schema";
+import { createScheduleLimit } from "@/features/triggers/server/schedule-limit";
+import { getTestEvent } from "@/features/triggers/server/test-event";
 import { NodeType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import { containsText, listInput } from "@/lib/list-input";
-import { hasActivePlan } from "@/lib/polar-customer";
 import { isInternalMessage, notFoundAs } from "@/trpc/errors";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
+import { DEFAULT_WORKFLOW_NAME } from "../lib/workflow-name";
+import { findWorkflowTemplate } from "../templates";
+import {
+  createPlaceholder,
+  createWorkflow,
+  prepareCopy,
+  prepareTemplate,
+} from "./create-workflow";
 import {
   asRecord,
   edgesSchema,
   idSchema,
   nodesSchema,
+  toClientNodeData,
   workflowNameSchema,
 } from "./graph";
+import { addListDetails } from "./list-workflows";
 import {
   lockWorkflow,
   saveWorkflowGraph,
@@ -39,51 +47,33 @@ import {
 } from "./save-graph";
 
 export const workflowsRouter = createTRPCRouter({
-  create: protectedProcedure.mutation(async ({ ctx }) => {
-    const userId = ctx.auth.user.id;
-
-    const existingCount = await prisma.workflow.count({ where: { userId } });
-    const plan =
-      existingCount < FREE_WORKFLOW_LIMIT
-        ? "inactive"
-        : await hasActivePlan(ctx.auth.user);
-
-    if (plan === "unknown") {
-      throw new TRPCError({
-        code: "SERVICE_UNAVAILABLE",
-        message:
-          "We could not check your plan right now. Try again in a moment.",
-      });
-    }
-
-    return prisma.$transaction(async (tx) => {
-      if (plan !== "active") {
-        await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
-        const workflowCount = await tx.workflow.count({ where: { userId } });
-
-        if (workflowCount >= FREE_WORKFLOW_LIMIT) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: `Free plan is limited to ${FREE_WORKFLOW_LIMIT} workflows. Upgrade to create more.`,
-          });
-        }
+  create: protectedProcedure.mutation(({ ctx }) =>
+    createWorkflow(ctx.auth.user, () => ({
+      name: DEFAULT_WORKFLOW_NAME,
+      nodes: createPlaceholder(),
+      edges: [],
+    })),
+  ),
+  createFromTemplate: protectedProcedure
+    .input(z.object({ templateId: z.string().min(1).max(100) }))
+    .mutation(({ ctx, input }) => {
+      const template = findWorkflowTemplate(input.templateId);
+      if (!template) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "This template is no longer available. Pick another one.",
+        });
       }
-
-      return tx.workflow.create({
-        data: {
-          name: generateSlug(3),
-          userId,
-          nodes: {
-            create: {
-              type: NodeType.INITIAL,
-              position: { x: 0, y: 0 },
-              name: NodeType.INITIAL,
-            },
-          },
-        },
-      });
-    });
-  }),
+      return createWorkflow(
+        ctx.auth.user,
+        prepareTemplate(ctx.auth.user.id, template),
+      );
+    }),
+  duplicate: protectedProcedure
+    .input(z.object({ id: idSchema }))
+    .mutation(({ ctx, input }) =>
+      createWorkflow(ctx.auth.user, prepareCopy(ctx.auth.user.id, input.id)),
+    ),
   remove: protectedProcedure
     .input(z.object({ id: idSchema }))
     .mutation(({ ctx, input }) =>
@@ -119,6 +109,7 @@ export const workflowsRouter = createTRPCRouter({
         userId: ctx.auth.user.id,
         nodes: input.nodes,
         edges: input.edges,
+        getScheduleLimit: createScheduleLimit(ctx.auth.user),
       }),
     ),
   generateGoogleFormSecret: protectedProcedure
@@ -143,7 +134,7 @@ export const workflowsRouter = createTRPCRouter({
         if (!node) {
           throw new TRPCError({
             code: "NOT_FOUND",
-            message: "Save the Google Form Trigger before configuring it",
+            message: "Save the workflow before setting up Google Form",
           });
         }
 
@@ -181,7 +172,7 @@ export const workflowsRouter = createTRPCRouter({
       if (!node) {
         throw new TRPCError({
           code: "NOT_FOUND",
-          message: "Save the Stripe Trigger before configuring it",
+          message: "Save the workflow before setting up Stripe",
         });
       }
 
@@ -216,7 +207,7 @@ export const workflowsRouter = createTRPCRouter({
         if (!node) {
           throw new TRPCError({
             code: "NOT_FOUND",
-            message: "Save the Stripe Trigger before configuring it",
+            message: "Save the workflow before setting up Stripe",
           });
         }
 
@@ -226,7 +217,7 @@ export const workflowsRouter = createTRPCRouter({
         if (typeof webhookSecret !== "string") {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: "Stripe webhook signing secret is required",
+            message: "Paste the signing secret from Stripe",
           });
         }
 
@@ -253,6 +244,7 @@ export const workflowsRouter = createTRPCRouter({
         id: idSchema,
         nodes: nodesSchema.optional(),
         edges: edgesSchema.optional(),
+        testTriggerId: idSchema.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -264,6 +256,7 @@ export const workflowsRouter = createTRPCRouter({
             userId,
             nodes: input.nodes,
             edges: input.edges ?? [],
+            getScheduleLimit: createScheduleLimit(ctx.auth.user),
           })
         : await prisma.workflow.findFirst({
             where: { id: input.id, userId },
@@ -274,9 +267,16 @@ export const workflowsRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: WORKFLOW_NOT_FOUND });
       }
 
+      const testEvent = input.testTriggerId
+        ? await getTestEvent(workflow.id, input.testTriggerId)
+        : undefined;
+
       let started: Awaited<ReturnType<typeof startWorkflow>>;
       try {
-        started = await startWorkflow(workflow.id);
+        started = await startWorkflow(workflow.id, undefined, {
+          initialData: testEvent?.data,
+          startNodeId: input.testTriggerId,
+        });
       } catch (error) {
         if (error instanceof WorkflowValidationError) {
           throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
@@ -289,6 +289,7 @@ export const workflowsRouter = createTRPCRouter({
         id: workflow.id,
         name: workflow.name,
         executionId: started.executionId,
+        testData: testEvent?.source,
       };
     }),
   getOne: protectedProcedure
@@ -310,29 +311,11 @@ export const workflowsRouter = createTRPCRouter({
           position: unknown;
           data: unknown;
         }) => {
-          const data = { ...asRecord(node.data) };
-
-          if (node.type === NodeType.GOOGLE_FORM_TRIGGER) {
-            delete data.secret;
-          }
-
-          if (node.type === NodeType.STRIPE_TRIGGER) {
-            delete data.webhookSecret;
-          }
-
-          if (isAiNodeType(node.type)) {
-            delete data.apiKey;
-          }
-
-          if (isWebhookMessageNodeType(node.type)) {
-            delete data.webhookUrl;
-          }
-
           return {
             id: node.id,
             type: node.type,
             position: node.position as { x: number; y: number },
-            data,
+            data: toClientNodeData(node),
           };
         },
       );
@@ -364,6 +347,7 @@ export const workflowsRouter = createTRPCRouter({
     .input(z.object(listInput))
     .query(async ({ ctx, input }) => {
       const { page, pageSize, search } = input;
+      await reapAbandonedExecutions();
 
       const [items, totalCount] = await Promise.all([
         prisma.workflow.findMany({
@@ -376,6 +360,7 @@ export const workflowsRouter = createTRPCRouter({
           orderBy: {
             updatedAt: "desc",
           },
+          select: { id: true, name: true, createdAt: true, updatedAt: true },
         }),
         prisma.workflow.count({
           where: {
@@ -390,7 +375,7 @@ export const workflowsRouter = createTRPCRouter({
       const hasPreviousPage = page > 1;
 
       return {
-        items,
+        items: await addListDetails(items),
         page,
         pageSize,
         totalCount,
@@ -420,7 +405,7 @@ export const workflowsRouter = createTRPCRouter({
       });
 
       if (!result.success) {
-        const code = result.error?.startsWith("Node not found")
+        const code = result.error?.startsWith("Step not found")
           ? "NOT_FOUND"
           : result.error === "Unauthorized"
             ? "FORBIDDEN"
@@ -430,7 +415,7 @@ export const workflowsRouter = createTRPCRouter({
           code,
           message:
             !result.error || isInternalMessage(result.error)
-              ? "Node execution failed"
+              ? "This step failed"
               : result.error,
         });
       }

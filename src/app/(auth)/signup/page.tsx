@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Sign up | M9M",
     description:
-      "Create your free account and start automating workflows with AI-powered nodes.",
+      "Create your free account and start automating workflows with AI-powered steps.",
     url: "/signup",
   },
 };

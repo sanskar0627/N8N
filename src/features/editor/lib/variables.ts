@@ -1,4 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
+import { asRecord } from "@/features/executions/lib/record";
+import { getSampleFields, readSample } from "@/features/triggers/lib/sample";
+import { NodeType } from "@/generated/prisma/enums";
 import { getUpstreamIds } from "./graph";
 import { getNodeDefinition, isTriggerType } from "./node-catalog";
 import { getTemplateRoots, renameTemplateVariable } from "./template-checks";
@@ -19,6 +22,16 @@ const getVariableName = (node: Pick<Node, "data">) => {
   return typeof name === "string" ? name : "";
 };
 
+const getReceivedVariables = (node: VariableNode): VariableOption[] => {
+  if (node.type !== NodeType.WEBHOOK_TRIGGER) return [];
+  const webhook = asRecord(readSample(node.data?.sample)?.data.webhook);
+  return ["body", "query"].flatMap((part) =>
+    getSampleFields(`webhook.${part}`, webhook[part] || undefined).map(
+      ({ token, example }) => ({ token, description: `Example: ${example}` }),
+    ),
+  );
+};
+
 export const getUpstreamVariables = (
   nodeId: string,
   nodes: readonly VariableNode[],
@@ -33,7 +46,11 @@ export const getUpstreamVariables = (
     const isTrigger = isTriggerType(node.type);
     if (!isTrigger && !variableName) return [];
 
-    const variables = definition.outputs.map((output) => {
+    const received = getReceivedVariables(node);
+    const outputs = definition.outputs.filter(
+      (output) => received.length === 0 || output.helper !== "lookup",
+    );
+    const variables = outputs.map((output) => {
       const path = isTrigger ? output.path : `${variableName}.${output.path}`;
       const expression = [
         output.helper,
@@ -51,7 +68,7 @@ export const getUpstreamVariables = (
         nodeId: id,
         label: definition.label,
         icon: definition.icon,
-        variables,
+        variables: [...received, ...variables],
       },
     ];
   });
@@ -74,6 +91,11 @@ const TEMPLATE_FIELDS = [
   "userPrompt",
   "content",
   "username",
+  "rules",
+  "chatId",
+  "to",
+  "subject",
+  "replyTo",
 ];
 
 const getAvailableRoots = (groups: readonly VariableGroup[]) =>

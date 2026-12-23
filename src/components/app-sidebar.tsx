@@ -49,7 +49,7 @@ const menuItems = [
     url: "/credentials",
   },
   {
-    title: "Executions",
+    title: "Runs",
     icon: HistoryIcon,
     url: "/executions",
   },

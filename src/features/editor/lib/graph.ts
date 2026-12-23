@@ -1,4 +1,11 @@
 import type { Connection, Edge, Node } from "@xyflow/react";
+import {
+  BRANCHES,
+  type Branch,
+  getBranch,
+  hasBranches,
+  isBranch,
+} from "@/features/executions/lib/branches";
 import { NodeType } from "@/generated/prisma/enums";
 import {
   getNodeLabel,
@@ -10,19 +17,39 @@ import {
 export const SOURCE_HANDLE = "source-1";
 export const TARGET_HANDLE = "target-1";
 
-type GraphEdge = Pick<Edge, "source" | "target">;
+type GraphEdge = Pick<Edge, "source" | "target"> & {
+  sourceHandle?: string | null;
+};
 type GraphNode = Pick<Node, "id" | "type" | "data">;
 
-export const edgeId = (source: string, target: string) =>
-  `${source}->${target}`;
+export const edgeKey = ({ source, target, sourceHandle }: GraphEdge) =>
+  `${source}${isBranch(sourceHandle) ? `:${sourceHandle}` : ""}->${target}`;
 
-export const createEdge = (source: string, target: string): Edge => ({
-  id: edgeId(source, target),
+export const createEdge = (
+  source: string,
+  target: string,
+  branch: Branch | null = null,
+): Edge => ({
+  id: edgeKey({ source, target, sourceHandle: branch }),
   source,
   target,
-  sourceHandle: SOURCE_HANDLE,
+  sourceHandle: branch ?? SOURCE_HANDLE,
   targetHandle: TARGET_HANDLE,
 });
+
+export const pickBranch = (
+  node: Pick<Node, "id" | "type">,
+  edges: readonly GraphEdge[],
+): Branch | null => {
+  if (!hasBranches(node.type)) return null;
+  const isFree = (branch: Branch) =>
+    !edges.some(
+      (edge) =>
+        edge.source === node.id &&
+        getBranch(node.type, edge.sourceHandle) === branch,
+    );
+  return BRANCHES.find(isFree) ?? "yes";
+};
 
 const walk = (
   startId: string,
@@ -51,7 +78,9 @@ export const getDownstreamIds = (nodeId: string, edges: readonly GraphEdge[]) =>
   walk(nodeId, edges, "source");
 
 export const getConnectionProblem = (
-  connection: Pick<Connection, "source" | "target">,
+  connection: Pick<Connection, "source" | "target"> & {
+    sourceHandle?: string | null;
+  },
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
 ): string | null => {
@@ -70,7 +99,15 @@ export const getConnectionProblem = (
   if (isTriggerType(targetNode.type)) {
     return "Triggers start a workflow, so nothing can lead into them";
   }
-  if (edges.some((edge) => edge.source === source && edge.target === target)) {
+  const branch = getBranch(sourceNode.type, connection.sourceHandle);
+  if (
+    edges.some(
+      (edge) =>
+        edge.source === source &&
+        edge.target === target &&
+        getBranch(sourceNode.type, edge.sourceHandle) === branch,
+    )
+  ) {
     return "These steps are already connected";
   }
   if (getDownstreamIds(target, edges).has(source)) {
@@ -82,8 +119,13 @@ export const getConnectionProblem = (
 export const getRunBlocker = (
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
+  testTriggerId?: string,
 ): { message: string; nodeId?: string } | null => {
-  const trigger = nodes.find((node) => node.type === NodeType.MANUAL_TRIGGER);
+  const trigger = nodes.find((node) =>
+    testTriggerId
+      ? node.id === testTriggerId
+      : node.type === NodeType.MANUAL_TRIGGER,
+  );
   if (!trigger) {
     return { message: "Add a manual trigger to run this workflow yourself" };
   }
@@ -91,7 +133,9 @@ export const getRunBlocker = (
   const reachable = getDownstreamIds(trigger.id, edges);
   if (reachable.size === 0) {
     return {
-      message: "Connect the manual trigger to a step first",
+      message: testTriggerId
+        ? `Add a step after ${getNodeLabel(trigger.type)} first`
+        : "Connect the manual trigger to a step first",
       nodeId: trigger.id,
     };
   }

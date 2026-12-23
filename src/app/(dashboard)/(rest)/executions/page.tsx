@@ -13,7 +13,7 @@ import { executionsParamsLoader } from "@/features/executions/server/params-load
 import { prefetchExecutions } from "@/features/executions/server/prefetch";
 import { HydrateClient } from "@/trpc/server";
 
-export const metadata: Metadata = { title: "Executions" };
+export const metadata: Metadata = { title: "Runs" };
 
 interface PageProps {
   searchParams: Promise<SearchParams>;
@@ -41,7 +41,7 @@ const Page = async ({ searchParams }: PageProps) => {
       >
         <QueryBoundary
           loading={<ExecutionsLoading />}
-          errorMessage="Couldn't load your executions"
+          errorMessage="Couldn't load your runs"
         >
           <ExecutionsList />
         </QueryBoundary>

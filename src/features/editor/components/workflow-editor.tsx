@@ -27,16 +27,17 @@ import {
   isTriggerType,
 } from "@/features/editor/lib/node-catalog";
 import { getNodeHints } from "@/features/editor/lib/node-hints";
-import { RunStream } from "@/features/executions/lib/run-stream";
+import {
+  connectWhileVisible,
+  RunStream,
+} from "@/features/executions/lib/run-stream";
 import { useSuspenseWorkflow } from "@/features/workflows/hooks/use-workflows";
 import { NodeType } from "@/generated/prisma/enums";
 import { EditorCanvas } from "./editor";
 import { EditorHeader } from "./editor-header";
-import {
-  AutomaticRunNotice,
-  ExecuteWorkflowButton,
-} from "./execute-workflow-button";
+import { RunControls } from "./execute-workflow-button";
 import { UnsavedChangesGuard } from "./unsaved-changes-guard";
+import { WorkflowGuide } from "./workflow-guide";
 
 const loadNodeDialog = () => import("./node-dialog-host");
 const NodeDialogHost = dynamic(
@@ -46,10 +47,25 @@ const NodeDialogHost = dynamic(
 
 type OpenDialog = { nodeId: string; kind: "settings" | "test" };
 
+const hasSettings = (type: string | undefined) =>
+  type !== NodeType.INITIAL && type !== NodeType.MANUAL_TRIGGER;
+
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+const FOCUS_AFTER_DIALOG_MS = 50;
+
+const focusStep = (nodeId: string) =>
+  setTimeout(() => {
+    if (hasOpenDialog()) return;
+    document
+      .querySelector<HTMLElement>(
+        `.react-flow__node[data-id="${CSS.escape(nodeId)}"]`,
+      )
+      ?.focus({ preventScroll: true });
+  }, FOCUS_AFTER_DIALOG_MS);
 
 const hasOpenDialog = () =>
   document.querySelector("[role=dialog], [role=alertdialog]") !== null;
@@ -78,16 +94,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const flowRef = useRef<ReactFlowInstance<Node, Edge> | null>(null);
 
-  useEffect(() => stream.connect(), [stream]);
-
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") stream.wake();
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibility);
-  }, [stream]);
+  useEffect(() => connectWhileVisible(stream, document), [stream]);
 
   useEffect(() => {
     const timer = setTimeout(() => void loadNodeDialog(), 1_500);
@@ -101,9 +108,10 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
     const { x, y } = flow.flowToScreenPosition(node.position);
     const bounds = pane.getBoundingClientRect();
     const margin = 120;
+    const nextStepMargin = 180;
     if (
       x > bounds.left + 60 &&
-      x < bounds.right - margin &&
+      x < bounds.right - nextStepMargin &&
       y > bounds.top + 60 &&
       y < bounds.bottom - margin
     ) {
@@ -140,6 +148,18 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
     [],
   );
 
+  const openStep = useCallback(
+    (nodeId: string) => {
+      const node = actions
+        .getCanvas()
+        .nodes.find((candidate) => candidate.id === nodeId);
+      if (!node) return;
+      reveal(node);
+      openSettings(nodeId);
+    },
+    [actions, openSettings, reveal],
+  );
+
   const saveWithFeedback = useCallback(async () => {
     const result = await actions.save();
     if (result.ok) {
@@ -152,6 +172,31 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
     }
   }, [actions]);
 
+  const testRunRef = useRef<((triggerId: string) => void) | null>(null);
+  const runWithTestData = useCallback(
+    (triggerId: string) => testRunRef.current?.(triggerId),
+    [],
+  );
+
+  const { patchSavedNode } = actions;
+  useEffect(
+    () =>
+      stream.onTriggerEvent(({ nodeId, receivedAt, sample }) => {
+        const node = actions
+          .getCanvas()
+          .nodes.find((candidate) => candidate.id === nodeId);
+        if (!node) return;
+        const isNewConnection =
+          node.type === NodeType.GITHUB_TRIGGER && !node.data.connectedAt;
+        if (!sample && !isNewConnection) return;
+        patchSavedNode(nodeId, {
+          ...(sample ? { sample } : {}),
+          ...(isNewConnection ? { connectedAt: receivedAt } : {}),
+        });
+      }),
+    [actions, patchSavedNode, stream],
+  );
+
   const context = useMemo<EditorContextValue>(
     () => ({
       ...actions,
@@ -162,6 +207,8 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
       openSettings,
       openTest,
       saveWithFeedback,
+      runWithTestData,
+      testRunRef,
     }),
     [
       actions,
@@ -169,6 +216,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
       openPicker,
       openSettings,
       openTest,
+      runWithTestData,
       saveWithFeedback,
       stream,
       workflowId,
@@ -222,11 +270,7 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
         const node = actions
           .getCanvas()
           .nodes.find((candidate) => candidate.id === nodeId);
-        if (
-          node &&
-          node.type !== NodeType.INITIAL &&
-          node.type !== NodeType.MANUAL_TRIGGER
-        ) {
+        if (node && hasSettings(node.type)) {
           event.preventDefault();
           openSettings(node.id);
         }
@@ -259,19 +303,27 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
                 canRedo={canvas.canRedo}
                 onNodesChange={canvas.onNodesChange}
                 onEdgesChange={canvas.onEdgesChange}
+                onStepClick={(node) => {
+                  if (hasSettings(node.type)) openSettings(node.id);
+                }}
                 onDragStart={canvas.onDragStart}
                 onDragStop={canvas.onDragStop}
                 flowRef={flowRef}
               >
                 {!isEmpty && (
+                  <WorkflowGuide
+                    nodes={nodes}
+                    edges={edges}
+                    onOpenStep={openStep}
+                  />
+                )}
+                {!isEmpty && (
                   <Panel position="bottom-center">
-                    {types.includes(NodeType.MANUAL_TRIGGER) ? (
-                      <ExecuteWorkflowButton />
-                    ) : (
-                      <AutomaticRunNotice
-                        triggerTypes={types.filter(isTriggerType)}
-                      />
-                    )}
+                    <RunControls
+                      triggers={nodes.filter((node) =>
+                        isTriggerType(node.type),
+                      )}
+                    />
                   </Panel>
                 )}
               </EditorCanvas>
@@ -285,11 +337,13 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
             if (!open) setPicker(null);
           }}
           existingTypes={types}
+          branch={picker?.branch}
           afterLabel={pickerSource && getNodeLabel(pickerSource.type)}
           onSelect={(type) => {
             const options = picker ?? {};
             setPicker(null);
-            addNode(type, options);
+            const node = addNode(type, options);
+            if (node && hasSettings(type)) openSettings(node.id);
           }}
         />
         {dialog && (
@@ -297,7 +351,10 @@ const WorkflowEditorContent = ({ workflowId }: { workflowId: string }) => {
             key={`${dialog.kind}-${dialog.nodeId}`}
             nodeId={dialog.nodeId}
             kind={dialog.kind}
-            onClose={() => setDialog(null)}
+            onClose={() => {
+              setDialog(null);
+              focusStep(dialog.nodeId);
+            }}
           />
         )}
         <UnsavedChangesGuard isDirty={isDirty} />

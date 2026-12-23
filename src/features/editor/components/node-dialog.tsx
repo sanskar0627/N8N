@@ -22,6 +22,8 @@ import {
 import { cn } from "@/lib/utils";
 import { NodeIcon } from "./node-icon";
 
+const DOUBLE_CLICK_MS = 500;
+
 interface NodeDialogProps {
   icon: string;
   title: string;
@@ -40,6 +42,7 @@ export const NodeDialog = ({
   children,
 }: NodeDialogProps) => {
   const [isConfirming, setIsConfirming] = useState(false);
+  const [openedAt] = useState(() => performance.now());
   const requestClose = () => {
     if (isDirty) setIsConfirming(true);
     else onClose();
@@ -48,7 +51,14 @@ export const NodeDialog = ({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && requestClose()}>
-        <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 motion-reduce:animate-none! sm:max-w-2xl">
+        <DialogContent
+          onPointerDownOutside={(event) => {
+            if (performance.now() - openedAt < DOUBLE_CLICK_MS) {
+              event.preventDefault();
+            }
+          }}
+          className="flex max-h-[90dvh] flex-col gap-0 p-0 motion-reduce:animate-none! sm:max-w-2xl"
+        >
           <DialogHeader className="border-b px-5 py-4 pr-12 text-left sm:px-6">
             <DialogTitle className="flex items-center gap-2.5">
               <NodeIcon icon={icon} />

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { Provider } from "jotai";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { AppToaster } from "@/components/app-toaster";
 import { TRPCReactProvider } from "@/trpc/client";
@@ -62,7 +61,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "M9M — Visual Workflow Automation Platform",
     description:
-      "Build, automate, and orchestrate complex workflows visually with AI-powered nodes.",
+      "Build, automate, and orchestrate complex workflows visually with AI-powered steps.",
     creator: "@sanskar0627",
     images: ["/og-image.png"],
   },
@@ -89,10 +88,8 @@ export default function RootLayout({
       <body className="antialiased">
         <TRPCReactProvider>
           <NuqsAdapter>
-            <Provider>
-              {children}
-              <AppToaster />
-            </Provider>
+            {children}
+            <AppToaster />
           </NuqsAdapter>
         </TRPCReactProvider>
       </body>

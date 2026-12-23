@@ -7,7 +7,7 @@ import { requireSession } from "@/features/auth/server/session";
 import { ExecutionView } from "@/features/executions/components/execution";
 import { getQueryClient, HydrateClient, trpc } from "@/trpc/server";
 
-export const metadata: Metadata = { title: "Execution details" };
+export const metadata: Metadata = { title: "Run details" };
 
 interface PageProps {
   params: Promise<{ executionId: string }>;
@@ -29,8 +29,8 @@ const Page = async ({ params }: PageProps) => {
     <DetailPage>
       <HydrateClient>
         <QueryBoundary
-          loading={<DetailSkeleton label="Loading execution" />}
-          errorMessage="Couldn't load this execution"
+          loading={<DetailSkeleton label="Loading run" />}
+          errorMessage="Couldn't load this run"
         >
           <ExecutionView executionId={executionId} />
         </QueryBoundary>

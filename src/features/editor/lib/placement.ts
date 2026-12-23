@@ -1,10 +1,15 @@
 import type { Edge, Node, XYPosition } from "@xyflow/react";
+import type { Branch } from "@/features/executions/lib/branches";
 import { isTriggerType } from "./node-catalog";
 
 export const GRID = 20;
 export const COLUMN_GAP = 200;
 export const ROW_GAP = 160;
 
+const BRANCH_OFFSETS: Record<Branch, number> = {
+  yes: -ROW_GAP / 2,
+  no: ROW_GAP / 2,
+};
 const CLEAR_X = 160;
 const CLEAR_Y = 140;
 
@@ -36,9 +41,13 @@ export const findFreePosition = (
 export const getPositionAfter = (
   anchor: PlacedNode,
   nodes: readonly PlacedNode[],
+  branch: Branch | null = null,
 ) =>
   findFreePosition(
-    { x: anchor.position.x + COLUMN_GAP, y: anchor.position.y },
+    {
+      x: anchor.position.x + COLUMN_GAP,
+      y: anchor.position.y + (branch ? BRANCH_OFFSETS[branch] : 0),
+    },
     nodes,
   );
 

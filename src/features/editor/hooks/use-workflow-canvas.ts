@@ -16,7 +16,9 @@ import { toast } from "sonner";
 import {
   type CanvasSnapshot,
   getCanvasFingerprint,
+  getLiveData,
   normalizeCanvas,
+  withoutLiveData,
 } from "@/features/editor/lib/canvas-snapshot";
 import {
   clearDraft,
@@ -27,10 +29,12 @@ import {
   createEdge,
   getConnectionProblem,
   getDownstreamIds,
+  pickBranch,
 } from "@/features/editor/lib/graph";
 import {
   emptyHistory,
   type History,
+  mapHistory,
   recordHistory,
   redoHistory,
   undoHistory,
@@ -49,14 +53,20 @@ import {
 } from "@/features/editor/lib/placement";
 import { serializeWorkflowCanvas } from "@/features/editor/lib/serialize-canvas";
 import { renameVariableInData } from "@/features/editor/lib/variables";
+import { type Branch, getBranch } from "@/features/executions/lib/branches";
 import { getTriggerVariableName } from "@/features/executions/lib/variable-name";
-import { useUpdateWorkflow } from "@/features/workflows/hooks/use-workflows";
+import {
+  usePatchCachedNode,
+  useUpdateWorkflow,
+} from "@/features/workflows/hooks/use-workflows";
+import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
 export type AddNodeOptions = {
   sourceId?: string;
+  branch?: Branch | null;
   position?: XYPosition;
 };
 
@@ -76,6 +86,20 @@ const selectOnly = (nodes: Node[], id: string) =>
     return Boolean(node.selected) === selected ? node : { ...node, selected };
   });
 
+const patchNodeData = (
+  canvas: CanvasSnapshot,
+  id: string,
+  change: (data: Record<string, unknown>) => Record<string, unknown>,
+): CanvasSnapshot =>
+  canvas.nodes.some((node) => node.id === id)
+    ? {
+        ...canvas,
+        nodes: canvas.nodes.map((node) =>
+          node.id === id ? { ...node, data: change(node.data) } : node,
+        ),
+      }
+    : canvas;
+
 const settle = (canvas: CanvasSnapshot): CanvasSnapshot => ({
   ...canvas,
   nodes: canvas.nodes.map((node) =>
@@ -89,6 +113,7 @@ export const useWorkflowCanvas = (
 ) => {
   const updateWorkflow = useUpdateWorkflow();
   const saveCanvas = updateWorkflow.mutateAsync;
+  const patchCachedNode = usePatchCachedNode(workflowId);
 
   const [initial] = useState(() => {
     const server = normalizeCanvas(workflowId, workflow);
@@ -146,6 +171,19 @@ export const useWorkflowCanvas = (
     setSaved({ fingerprint: getCanvasFingerprint(next) });
   }, []);
 
+  const patchEverywhere = useCallback(
+    (
+      id: string,
+      change: (data: Record<string, unknown>) => Record<string, unknown>,
+    ) => {
+      const patch = (state: CanvasSnapshot) => patchNodeData(state, id, change);
+      historyRef.current = mapHistory(historyRef.current, patch);
+      markSaved(patch(savedCanvasRef.current));
+      apply(patch(canvasRef.current));
+    },
+    [apply, markSaved],
+  );
+
   const hasUnsavedChanges = useCallback(
     () =>
       getCanvasFingerprint(canvasRef.current) !==
@@ -181,6 +219,17 @@ export const useWorkflowCanvas = (
       getCanvasFingerprint(server) ===
       getCanvasFingerprint(savedCanvasRef.current)
     ) {
+      for (const { id, data } of server.nodes) {
+        const live = getLiveData(data);
+        const current = savedCanvasRef.current.nodes.find(
+          (node) => node.id === id,
+        );
+        if (
+          JSON.stringify(live) !== JSON.stringify(getLiveData(current?.data))
+        ) {
+          patchEverywhere(id, (old) => ({ ...withoutLiveData(old), ...live }));
+        }
+      }
       return;
     }
 
@@ -199,19 +248,38 @@ export const useWorkflowCanvas = (
       duration: 15_000,
       action: { label: "Load theirs", onClick: adopt },
     });
-  }, [apply, hasUnsavedChanges, markSaved, setHistory, workflow, workflowId]);
+  }, [
+    apply,
+    hasUnsavedChanges,
+    markSaved,
+    patchEverywhere,
+    setHistory,
+    workflow,
+    workflowId,
+  ]);
 
   const save = useCallback(async (): Promise<SaveResult> => {
     while (saveInFlight.current) await saveInFlight.current;
     if (!hasUnsavedChanges()) return { ok: true };
 
     const snapshot = canvasRef.current;
+    const previousIds = new Set(
+      savedCanvasRef.current.nodes.map((node) => node.id),
+    );
     const request = saveCanvas({
       id: workflowId,
       ...serializeWorkflowCanvas(snapshot.nodes, snapshot.edges),
     }).then(
       (): SaveResult => {
         markSaved(snapshot);
+        for (const { id, data } of snapshot.nodes) {
+          if (
+            !previousIds.has(id) &&
+            Object.keys(getLiveData(data)).length > 0
+          ) {
+            patchEverywhere(id, withoutLiveData);
+          }
+        }
         return { ok: true };
       },
       (error): SaveResult => ({
@@ -226,7 +294,7 @@ export const useWorkflowCanvas = (
     saveInFlight.current = null;
     setIsSaving(false);
     return result;
-  }, [hasUnsavedChanges, markSaved, saveCanvas, workflowId]);
+  }, [hasUnsavedChanges, markSaved, patchEverywhere, saveCanvas, workflowId]);
 
   const discardChanges = useCallback(() => {
     setHistory(emptyHistory());
@@ -271,17 +339,17 @@ export const useWorkflowCanvas = (
   }, [setHistory]);
 
   const connect = useCallback(
-    (connection: Pick<Connection, "source" | "target">) => {
+    (connection: Pick<Connection, "source" | "target" | "sourceHandle">) => {
       const { nodes, edges } = canvasRef.current;
       const problem = getConnectionProblem(connection, nodes, edges);
       if (problem) {
         toast.error(problem);
         return;
       }
-      commit({
-        nodes,
-        edges: [...edges, createEdge(connection.source, connection.target)],
-      });
+      const { source, target, sourceHandle } = connection;
+      const sourceType = nodes.find((node) => node.id === source)?.type;
+      const branch = getBranch(sourceType, sourceHandle);
+      commit({ nodes, edges: [...edges, createEdge(source, target, branch)] });
     },
     [commit],
   );
@@ -314,8 +382,9 @@ export const useWorkflowCanvas = (
           ? steps.find((node) => node.id === options.sourceId)
           : pickAnchor(steps, edges);
         if (anchor) {
-          position = getPositionAfter(anchor, steps);
-          edge = createEdge(anchor.id, id);
+          const branch = options.branch ?? pickBranch(anchor, edges);
+          position = getPositionAfter(anchor, steps, branch);
+          edge = createEdge(anchor.id, id, branch);
         }
         if (options.position) {
           position = findFreePosition(options.position, steps);
@@ -340,6 +409,7 @@ export const useWorkflowCanvas = (
 
       const copyId = createId();
       const data = structuredClone(original.data);
+      delete data[STORED_SECRET_FLAG];
       if (typeof data.variableName === "string" && data.variableName) {
         data.variableName = suggestVariableName(
           data.variableName,
@@ -357,7 +427,14 @@ export const useWorkflowCanvas = (
       };
       const incoming = edges
         .filter((edge) => edge.target === id)
-        .map((edge) => createEdge(edge.source, copyId));
+        .map((edge) => {
+          const source = nodes.find((node) => node.id === edge.source);
+          return createEdge(
+            edge.source,
+            copyId,
+            getBranch(source?.type, edge.sourceHandle),
+          );
+        });
       commit({
         nodes: selectOnly([...nodes, copy], copyId),
         edges: [...edges, ...incoming],
@@ -453,18 +530,10 @@ export const useWorkflowCanvas = (
 
   const patchSavedNode = useCallback(
     (id: string, values: Record<string, unknown>) => {
-      const patch = (current: CanvasSnapshot): CanvasSnapshot => ({
-        ...current,
-        nodes: current.nodes.map((node) =>
-          node.id === id
-            ? { ...node, data: { ...node.data, ...values } }
-            : node,
-        ),
-      });
-      markSaved(patch(savedCanvasRef.current));
-      apply(patch(canvasRef.current));
+      patchEverywhere(id, (data) => ({ ...data, ...values }));
+      patchCachedNode(id, values);
     },
-    [apply, markSaved],
+    [patchCachedNode, patchEverywhere],
   );
 
   const undo = useCallback(() => {

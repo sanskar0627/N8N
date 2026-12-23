@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, type RefObject, useContext } from "react";
 import type { RunStream } from "@/features/executions/lib/run-stream";
 import type {
   AddNodeOptions,
@@ -14,6 +14,8 @@ export type EditorContextValue = CanvasActions & {
   openSettings: (nodeId: string) => void;
   openTest: (nodeId: string) => void;
   saveWithFeedback: () => Promise<void>;
+  runWithTestData: (triggerId: string) => void;
+  testRunRef: RefObject<((triggerId: string) => void) | null>;
 };
 
 export const EditorContext = createContext<EditorContextValue | null>(null);

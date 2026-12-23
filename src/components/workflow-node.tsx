@@ -8,6 +8,7 @@ import {
 } from "@xyflow/react";
 import {
   CopyIcon,
+  FlaskConicalIcon,
   type LucideIcon,
   PlayIcon,
   PlusIcon,
@@ -15,7 +16,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { BaseHandle } from "@/components/react-flow/base-handle";
 import { BaseNode } from "@/components/react-flow/base-node";
 import { NodeStatusIndicator } from "@/components/react-flow/node-status-indicator";
@@ -26,14 +27,27 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { NodeIcon } from "@/features/editor/components/node-icon";
-import { useEditor, useNodeHint } from "@/features/editor/context";
+import {
+  type NodeHint,
+  useEditor,
+  useNodeHint,
+} from "@/features/editor/context";
 import { SOURCE_HANDLE, TARGET_HANDLE } from "@/features/editor/lib/graph";
 import {
+  getLiveState,
   getNodeDefinition,
   getNodeSummary,
   isTriggerType,
 } from "@/features/editor/lib/node-catalog";
+import { getTriggerSetup } from "@/features/editor/lib/setup-guide";
 import { useNodeStatus } from "@/features/executions/hooks/use-node-status";
+import {
+  BRANCH_LABELS,
+  BRANCHES,
+  type Branch,
+  getBranch,
+  hasBranches,
+} from "@/features/executions/lib/branches";
 import { NodeType } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +77,44 @@ const ToolbarButton = ({
     </TooltipTrigger>
     <TooltipContent>{label}</TooltipContent>
   </Tooltip>
+);
+
+const BRANCH_TOP: Record<Branch, number> = { yes: 12, no: 48 };
+
+const BRANCH_TOUCH_SPACING: Record<Branch, string> = {
+  yes: "pointer-coarse:-mt-2.5",
+  no: "pointer-coarse:mt-2.5",
+};
+
+const AddStepButton = ({
+  label,
+  branch,
+  children,
+  onClick,
+}: {
+  label: string;
+  branch?: Branch;
+  children?: ReactNode;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    aria-label={label}
+    onClick={onClick}
+    style={{ top: branch && BRANCH_TOP[branch] }}
+    className={cn(
+      "nodrag nopan absolute left-full ml-5 flex h-6 min-w-6 -translate-y-1/2 items-center justify-center gap-1 rounded-md border border-dashed border-gray-400 bg-card text-gray-500 outline-none transition-colors duration-150 before:absolute before:-inset-2 before:content-[''] hover:border-primary hover:text-primary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+      branch
+        ? [
+            "pr-1.5 pl-2 text-xs font-medium before:-inset-x-2 before:-inset-y-1.5 pointer-coarse:h-7 pointer-coarse:before:-inset-y-3.5",
+            BRANCH_TOUCH_SPACING[branch],
+          ]
+        : "top-1/2",
+    )}
+  >
+    {children}
+    <PlusIcon aria-hidden className="size-3.5" />
+  </button>
 );
 
 const withoutNodeName = (error: string) =>
@@ -95,11 +147,12 @@ export const WorkflowNode = memo(
       openPicker,
       openSettings,
       openTest,
+      runWithTestData,
       duplicateNode,
       remove,
     } = useEditor();
     const { isHovered, hoverProps } = useHover();
-    const hint = useNodeHint(id);
+    const graphHint = useNodeHint(id);
     const run = useNodeStatus(stream, id);
     const nextSteps = useNodeConnections({ id, handleType: "source" });
 
@@ -107,7 +160,20 @@ export const WorkflowNode = memo(
     if (!definition) return null;
 
     const isTrigger = isTriggerType(type);
+    const triggerSetup = getTriggerSetup(type, data);
+    const hint: NodeHint | undefined = triggerSetup
+      ? { tone: "warning", message: triggerSetup }
+      : graphHint;
     const hasSettings = type !== NodeType.MANUAL_TRIGGER;
+    const branches = hasBranches(type) ? BRANCHES : [];
+    const freeBranches = branches.filter(
+      (branch) =>
+        !nextSteps.some(
+          (step) => getBranch(type, step.sourceHandle) === branch,
+        ),
+    );
+    const badgeSide = branches.length > 0 ? "-left-2" : "-right-2";
+    const isSkipped = run?.status === "skipped";
     const pointerProps = {
       ...hoverProps,
       onDoubleClick: hasSettings ? () => openSettings(id) : undefined,
@@ -115,6 +181,7 @@ export const WorkflowNode = memo(
     const variableName =
       typeof data.variableName === "string" ? data.variableName : "";
     const summary = getNodeSummary(type, data);
+    const live = getLiveState(type, data);
     const detail =
       run?.status === "error"
         ? withoutNodeName(run.error ?? "This step failed")
@@ -133,6 +200,14 @@ export const WorkflowNode = memo(
               label="Settings"
               icon={SettingsIcon}
               onClick={() => openSettings(id)}
+            />
+          )}
+          {isTrigger && hasSettings && (
+            <ToolbarButton
+              label="Run with test data"
+              icon={FlaskConicalIcon}
+              className="text-green-600"
+              onClick={() => runWithTestData(id)}
             />
           )}
           {!isTrigger && (
@@ -161,11 +236,17 @@ export const WorkflowNode = memo(
         <NodeStatusIndicator
           status={run?.status}
           className={isTrigger ? "rounded-l-[23px]" : undefined}
+          badgeClassName={badgeSide}
         >
           <BaseNode className={isTrigger ? "rounded-l-[20px]" : undefined}>
             <NodeIcon icon={definition.icon} size={24} />
             {hint?.tone === "warning" && !run && (
-              <span className="absolute -top-2 -right-2 flex size-4.5 items-center justify-center rounded-full border-2 border-background bg-amber-500 text-white">
+              <span
+                className={cn(
+                  "absolute -top-2 flex size-4.5 items-center justify-center rounded-full border-2 border-background bg-amber-500 text-white",
+                  badgeSide,
+                )}
+              >
                 <TriangleAlertIcon aria-hidden className="size-2.5 stroke-3" />
               </span>
             )}
@@ -179,20 +260,41 @@ export const WorkflowNode = memo(
             position={Position.Left}
           />
         )}
-        <BaseHandle
-          id={SOURCE_HANDLE}
-          type="source"
-          position={Position.Right}
-        />
-        {nextSteps.length === 0 && !dragging && (
-          <button
-            type="button"
-            aria-label={`Add a step after ${definition.label}`}
+        {branches.length === 0 && (
+          <BaseHandle
+            id={SOURCE_HANDLE}
+            type="source"
+            position={Position.Right}
+          />
+        )}
+        {branches.map((branch) => (
+          <BaseHandle
+            key={branch}
+            id={branch}
+            type="source"
+            position={Position.Right}
+            style={{ top: BRANCH_TOP[branch] }}
+            title={BRANCH_LABELS[branch]}
+            aria-label={`${BRANCH_LABELS[branch]} output`}
+            className="before:-inset-y-3!"
+          />
+        ))}
+        {!dragging &&
+          freeBranches.map((branch) => (
+            <AddStepButton
+              key={branch}
+              label={`Add a step for ${BRANCH_LABELS[branch]}`}
+              branch={branch}
+              onClick={() => openPicker({ sourceId: id, branch })}
+            >
+              {BRANCH_LABELS[branch]}
+            </AddStepButton>
+          ))}
+        {branches.length === 0 && nextSteps.length === 0 && !dragging && (
+          <AddStepButton
+            label={`Add a step after ${definition.label}`}
             onClick={() => openPicker({ sourceId: id })}
-            className="nodrag nopan absolute top-1/2 left-full ml-5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md border border-dashed border-gray-400 bg-card text-gray-500 outline-none transition-colors duration-150 before:absolute before:-inset-2 before:content-[''] hover:border-primary hover:text-primary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <PlusIcon aria-hidden className="size-3.5" />
-          </button>
+          />
         )}
 
         <div className="absolute top-full left-1/2 mt-2 w-40 -translate-x-1/2 text-center leading-tight">
@@ -200,6 +302,17 @@ export const WorkflowNode = memo(
           {detail ? (
             <p title={detail} className="line-clamp-2 text-xs text-red-700">
               {detail}
+            </p>
+          ) : isSkipped ? (
+            <p
+              title="A condition sent this run another way"
+              className="text-xs text-muted-foreground"
+            >
+              Skipped this time
+            </p>
+          ) : run?.branch ? (
+            <p title={summary} className="text-xs font-medium text-green-700">
+              Answer: {BRANCH_LABELS[run.branch]}
             </p>
           ) : hint ? (
             <p
@@ -215,8 +328,33 @@ export const WorkflowNode = memo(
           ) : (
             <p
               title={summary}
-              className="truncate text-xs text-muted-foreground"
+              className={cn(
+                "text-xs text-muted-foreground",
+                live ? "line-clamp-2" : "truncate",
+              )}
             >
+              {live && (
+                <>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mr-1 inline-block size-2 rounded-full",
+                      live.isOn ? "bg-green-600" : "bg-gray-400",
+                    )}
+                  />
+                  {live.label && (
+                    <span
+                      className={cn(
+                        "font-medium",
+                        live.isOn ? "text-green-700" : "text-foreground",
+                      )}
+                    >
+                      {live.label}
+                      <span aria-hidden> · </span>
+                    </span>
+                  )}
+                </>
+              )}
               {summary}
             </p>
           )}

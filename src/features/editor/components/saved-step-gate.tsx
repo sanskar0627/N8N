@@ -37,7 +37,7 @@ export const SavedStepGate = ({
       {error ? (
         <>
           <p className="font-medium">
-            This step needs to be saved before it can receive events
+            This step needs to be saved before you can set it up
           </p>
           <p className="text-muted-foreground">{error}</p>
           <Button type="button" variant="outline" onClick={saveStep}>
@@ -47,7 +47,7 @@ export const SavedStepGate = ({
       ) : (
         <p className="flex items-center gap-2 text-muted-foreground">
           <Loader2Icon aria-hidden className="size-4 animate-spin" />
-          Saving the workflow to create your webhook...
+          Saving the workflow first...
         </p>
       )}
     </div>

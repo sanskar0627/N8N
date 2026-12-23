@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "M9M — Visual Workflow Automation",
     short_name: "M9M",
     description:
-      "Build, automate, and orchestrate complex workflows visually with AI-powered nodes.",
+      "Build, automate, and orchestrate complex workflows visually with AI-powered steps.",
     start_url: "/workflows",
     display: "standalone",
     background_color: "#0a0a0a",

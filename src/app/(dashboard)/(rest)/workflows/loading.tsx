@@ -4,7 +4,7 @@ export default function Loading() {
   return (
     <EntityPageSkeleton
       title="Workflows"
-      description="Create and manage your workflows"
+      description="Steps that run for you, one after another"
     />
   );
 }

@@ -40,30 +40,13 @@ export const SoftwareApplicationJsonLd: FC = () => (
       },
       featureList: [
         "Visual drag-and-drop workflow builder",
-        "AI-powered nodes (Anthropic, OpenAI, Google Gemini)",
-        "API integrations (Slack, Discord, Stripe, Google Forms)",
-        "Real-time workflow execution monitoring",
+        "AI-powered steps (Anthropic, OpenAI, Google Gemini)",
+        "API integrations (Slack, Discord, Telegram, email, Stripe, Google Forms)",
+        "Real-time run monitoring",
         "Credential management",
         "Self-hostable",
       ],
       screenshot: `${SITE_URL}/og-image.png`,
-    }}
-  />
-);
-
-export const BreadcrumbJsonLd: FC<{
-  items: { name: string; url: string }[];
-}> = ({ items }) => (
-  <JsonLd
-    data={{
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      itemListElement: items.map((item, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        name: item.name,
-        item: item.url,
-      })),
     }}
   />
 );

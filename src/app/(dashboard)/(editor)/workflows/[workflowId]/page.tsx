@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import { requireSession } from "@/features/auth/server/session";
@@ -8,6 +9,7 @@ import {
 } from "@/features/editor/components/editor";
 import { WorkflowEditor } from "@/features/editor/components/workflow-editor";
 import { prefetchWorkflow } from "@/features/workflows/server/prefetch";
+import prisma from "@/lib/db";
 import { HydrateClient } from "@/trpc/server";
 
 export const metadata: Metadata = { title: "Workflow editor" };
@@ -23,7 +25,12 @@ interface PageProps {
 
 const Page = async ({ params }: PageProps) => {
   const { workflowId } = await params;
-  await requireSession(`/workflows/${workflowId}`);
+  const { user } = await requireSession(`/workflows/${workflowId}`);
+  const workflow = await prisma.workflow.findFirst({
+    where: { id: workflowId, userId: user.id },
+    select: { id: true },
+  });
+  if (!workflow) notFound();
   prefetchWorkflow(workflowId);
 
   return (

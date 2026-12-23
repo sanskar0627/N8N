@@ -357,6 +357,7 @@ interface EntityItemProps {
   subtitle?: React.ReactNode;
   image?: React.ReactNode;
   actions?: React.ReactNode;
+  menuItems?: React.ReactNode;
   onRemove?: () => Promise<unknown>;
   removeDescription?: string;
   isRemoving?: boolean;
@@ -369,6 +370,7 @@ export const EntityItem = ({
   subtitle,
   image,
   actions,
+  menuItems,
   onRemove,
   removeDescription = "This can't be undone.",
   isRemoving,
@@ -428,7 +430,15 @@ export const EntityItem = ({
                   <MoreVerticalIcon className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent
+                align="end"
+                onCloseAutoFocus={(event) => {
+                  if (document.querySelector("[role=dialog]")) {
+                    event.preventDefault();
+                  }
+                }}
+              >
+                {menuItems}
                 <DropdownMenuItem
                   variant="destructive"
                   onSelect={() => setConfirmOpen(true)}

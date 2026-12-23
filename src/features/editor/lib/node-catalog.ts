@@ -1,8 +1,22 @@
+import { isCredentialNodeType } from "@/features/credentials/config";
 import { AI_NODE_CONFIG } from "@/features/executions/components/ai-node/config";
+import {
+  getConditionProblem,
+  summarizeCondition,
+} from "@/features/executions/components/condition/config";
+import { EMAIL_CONFIG } from "@/features/executions/components/email/config";
+import { TELEGRAM_CONFIG } from "@/features/executions/components/telegram/config";
 import { WEBHOOK_MESSAGE_CONFIG } from "@/features/executions/components/webhook-message/config";
+import {
+  describeGithubEvents,
+  readGithubEvents,
+} from "@/features/triggers/components/github-trigger/events";
+import { describeRule } from "@/features/triggers/components/schedule-trigger/describe";
+import { readSchedule } from "@/features/triggers/components/schedule-trigger/schema";
+import { hasStoredSecret } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 
-export type NodeGroup = "trigger" | "data" | "ai" | "message";
+export type NodeGroup = "trigger" | "logic" | "data" | "ai" | "message";
 
 export type VariableTemplate = {
   path: string;
@@ -24,6 +38,7 @@ export type NodeDefinition = {
 
 export const NODE_GROUP_LABELS: Record<NodeGroup, string> = {
   trigger: "Triggers",
+  logic: "Decisions",
   data: "Data",
   ai: "AI",
   message: "Messages",
@@ -34,10 +49,87 @@ const NODE_DEFINITIONS: NodeDefinition[] = [
     type: NodeType.MANUAL_TRIGGER,
     group: "trigger",
     label: "Manual trigger",
-    description: "Runs when you click Execute workflow",
+    description: "Runs when you press the run button",
     icon: "cursor",
     keywords: ["click", "button", "start", "test", "run"],
     outputs: [],
+  },
+  {
+    type: NodeType.SCHEDULE_TRIGGER,
+    group: "trigger",
+    label: "Schedule",
+    description: "Runs automatically at set times",
+    icon: "schedule",
+    keywords: ["cron", "timer", "every", "daily", "weekly", "hour", "start"],
+    outputs: [
+      { path: "schedule.date", description: "Date of this run, 2026-01-31" },
+      { path: "schedule.time", description: "Time of this run, 09:00" },
+      { path: "schedule.weekday", description: "Day of the week, Monday" },
+      { path: "schedule.timezone", description: "Time zone" },
+      {
+        path: "schedule.timestamp",
+        description: "Exact moment in UTC, for other apps",
+      },
+    ],
+  },
+  {
+    type: NodeType.WEBHOOK_TRIGGER,
+    group: "trigger",
+    label: "Webhook",
+    description: "Runs when another app calls your link",
+    icon: "webhook",
+    keywords: ["url", "link", "api", "http", "request", "form", "start"],
+    outputs: [
+      {
+        path: "webhook.body",
+        helper: "lookup",
+        argument: "name",
+        description: "One value you were sent, by name",
+      },
+      {
+        path: "webhook.body",
+        helper: "json",
+        description: "Everything you were sent, as JSON",
+      },
+      {
+        path: "webhook.query",
+        helper: "json",
+        description: "Values after the ? in the link, as JSON",
+      },
+      { path: "webhook.method", description: "How it was sent, such as POST" },
+      {
+        path: "webhook.headers",
+        helper: "json",
+        description: "Request headers as JSON, without private ones",
+      },
+    ],
+  },
+  {
+    type: NodeType.GITHUB_TRIGGER,
+    group: "trigger",
+    label: "GitHub",
+    description: "Runs when something happens in a GitHub repo",
+    icon: "github",
+    keywords: ["push", "issue", "pull request", "star", "release", "start"],
+    outputs: [
+      { path: "github.title", description: "Commit, issue or release title" },
+      { path: "github.message", description: "Full text or comment" },
+      { path: "github.url", description: "Link to it on GitHub" },
+      { path: "github.sender", description: "Who did it" },
+      { path: "github.repo", description: "Repository, owner/name" },
+      { path: "github.branch", description: "Branch, when there is one" },
+      { path: "github.event", description: "What happened, such as push" },
+      {
+        path: "github.action",
+        description: "Detail, such as opened or closed",
+      },
+      { path: "github.number", description: "Issue or pull request number" },
+      {
+        path: "github.raw",
+        helper: "json",
+        description: "Everything GitHub sent, as JSON",
+      },
+    ],
   },
   {
     type: NodeType.GOOGLE_FORM_TRIGGER,
@@ -104,6 +196,8 @@ const NODE_DEFINITIONS: NodeDefinition[] = [
         description: "Response body as text; add .field to read one value",
       },
       { path: "status", description: "HTTP status code" },
+      { path: "ok", description: "Whether it worked: true or false" },
+      { path: "error", description: "What went wrong, blank if it worked" },
     ],
   },
   {
@@ -181,6 +275,47 @@ const NODE_DEFINITIONS: NodeDefinition[] = [
       },
     ],
   },
+  {
+    type: NodeType.CONDITION,
+    group: "logic",
+    label: "Condition",
+    description: "Continue only if something is true",
+    icon: "split",
+    keywords: ["if", "else", "filter", "branch", "only", "check", "yes", "no"],
+    variableBase: "check",
+    outputs: [
+      { path: "matched", description: "Which way it went: yes or no" },
+      { path: "result", description: "The same answer as true or false" },
+    ],
+  },
+  {
+    type: NodeType.TELEGRAM,
+    group: "message",
+    label: "Telegram",
+    description: "Send a message to a person, group or channel",
+    icon: TELEGRAM_CONFIG.icon,
+    keywords: ["chat", "notify", "message", "bot", "phone"],
+    variableBase: "telegramResult",
+    outputs: [
+      {
+        path: TELEGRAM_CONFIG.outputField,
+        description: "The message that was sent",
+      },
+    ],
+  },
+  {
+    type: NodeType.EMAIL,
+    group: "message",
+    label: "Email",
+    description: "Send an email with Resend",
+    icon: EMAIL_CONFIG.icon,
+    keywords: ["mail", "resend", "notify", "message", "send"],
+    variableBase: "emailResult",
+    outputs: [
+      { path: EMAIL_CONFIG.outputField, description: "The subject" },
+      { path: "emailTo", description: "Who it was sent to" },
+    ],
+  },
 ];
 
 const definitionsByType = new Map<string, NodeDefinition>(
@@ -198,6 +333,16 @@ export const getNodeLabel = (type: string | undefined | null) =>
 export const isTriggerType = (type: string | undefined | null) =>
   getNodeDefinition(type)?.group === "trigger";
 
+const isMissingCredential = (type: string, data: Record<string, unknown>) =>
+  isCredentialNodeType(type) &&
+  !text(data.credentialId) &&
+  !hasStoredSecret(data);
+
+const getEmptyHeader = (headers: unknown): string | undefined =>
+  Array.isArray(headers)
+    ? headers.find((header) => text(header?.key) && !text(header?.value))?.key
+    : undefined;
+
 const text = (value: unknown) =>
   typeof value === "string" ? value.trim() : "";
 
@@ -213,16 +358,34 @@ export const getSetupProblem = (
     case "data":
       if (!text(values.endpoint)) return "Add a URL";
       if (!text(values.method)) return "Choose a method";
+      if (getEmptyHeader(values.headers)) {
+        return `Add a value for the ${getEmptyHeader(values.headers)} header`;
+      }
       break;
     case "ai":
       if (!text(values.userPrompt)) return "Add a prompt";
       break;
+    case "logic": {
+      const problem = getConditionProblem(values.rules);
+      if (problem) return problem;
+      break;
+    }
     case "message":
+      if (definition.type === NodeType.TELEGRAM) {
+        if (!text(values.chatId)) return "Choose a chat";
+      }
+      if (definition.type === NodeType.EMAIL) {
+        if (!text(values.to)) return "Add who to send it to";
+        if (!text(values.subject)) return "Add a subject";
+      }
       if (!text(values.content)) return "Add a message";
       break;
   }
 
-  return text(values.variableName) ? null : "Add a variable name";
+  if (!text(values.variableName)) return "Add a variable name";
+  return isMissingCredential(definition.type, values)
+    ? "Add a credential"
+    : null;
 };
 
 export const lowerFirst = (value: string) =>
@@ -250,11 +413,45 @@ export const getNodeSummary = (
         ? String(events[0])
         : `${events.length} events`;
     }
+    case NodeType.WEBHOOK_TRIGGER:
+      return "When your link is called";
+    case NodeType.GITHUB_TRIGGER:
+      return typeof values.connectedAt === "string"
+        ? describeGithubEvents(readGithubEvents(values.events))
+        : "Waiting for GitHub";
+    case NodeType.SCHEDULE_TRIGGER: {
+      const schedule = readSchedule(values.schedule);
+      return schedule ? describeRule(schedule.rule) : "";
+    }
     case NodeType.HTTP_REQUEST:
       return `${text(values.method) || "GET"} ${text(values.endpoint).replace(/^https?:\/\//, "")}`;
+    case NodeType.CONDITION:
+      return summarizeCondition(values.rules);
+    case NodeType.EMAIL:
+      return text(values.subject) || text(values.to);
     default:
       return text(values.userPrompt) || text(values.content);
   }
+};
+
+export const getLiveState = (
+  type: string | undefined | null,
+  data: Record<string, unknown> | undefined,
+): { isOn: boolean; label?: string } | null => {
+  if (type === NodeType.SCHEDULE_TRIGGER) {
+    const schedule = readSchedule(data?.schedule);
+    if (!schedule) return null;
+    return schedule.active
+      ? { isOn: true, label: "On" }
+      : { isOn: false, label: "Off" };
+  }
+  if (type === NodeType.GITHUB_TRIGGER && hasStoredSecret(data)) {
+    return { isOn: typeof data?.connectedAt === "string" };
+  }
+  if (type === NodeType.WEBHOOK_TRIGGER && hasStoredSecret(data)) {
+    return { isOn: true };
+  }
+  return null;
 };
 
 export const suggestVariableName = (

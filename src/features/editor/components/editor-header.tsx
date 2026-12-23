@@ -18,6 +18,7 @@ import {
   useSuspenseWorkflow,
   useUpdateWorkflowName,
 } from "@/features/workflows/hooks/use-workflows";
+import { EditorHelp } from "./editor-help";
 
 const MAX_NAME_LENGTH = 100;
 
@@ -97,7 +98,7 @@ const SaveStatus = ({
       {isDirty && !isSaving && (
         <span aria-hidden className="size-2 rounded-full bg-amber-500" />
       )}
-      <span className="max-sm:sr-only">{label}</span>
+      <span className="max-lg:sr-only">{label}</span>
     </output>
   );
 };
@@ -126,6 +127,7 @@ export const EditorHeader = memo(
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
+      <EditorHelp />
       <SaveStatus isDirty={isDirty} isSaving={isSaving} />
       <Button size="sm" variant="ghost" asChild>
         <Link href={`/executions?workflowId=${workflowId}`}>

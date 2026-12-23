@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  isServiceNodeType,
+  SERVICE_NODE_SECRET_FIELDS,
+} from "@/features/credentials/config";
+import {
   AI_NODE_TYPES,
   isAiNodeType,
 } from "@/features/executions/components/ai-node/config";
@@ -7,10 +11,17 @@ import {
   isWebhookMessageNodeType,
   WEBHOOK_MESSAGE_NODE_TYPES,
 } from "@/features/executions/components/webhook-message/config";
+import { getBranch } from "@/features/executions/lib/branches";
+import { redactSecretsInText } from "@/features/executions/lib/redact-execution-output";
 import {
   findDuplicateVariableNames,
   variableNameSchema,
 } from "@/features/executions/lib/variable-name";
+import {
+  copyTriggerData,
+  mergeTriggerData,
+} from "@/features/triggers/lib/server-fields";
+import { STORED_SECRET_FLAG } from "@/features/workflows/lib/stored-secret";
 import { NodeType } from "@/generated/prisma/enums";
 
 const MAX_NODES = 500;
@@ -39,7 +50,7 @@ export const nodesSchema = z
       data: z.record(z.string(), z.any()).optional(),
     }),
   )
-  .max(MAX_NODES, `A workflow can have up to ${MAX_NODES} nodes`);
+  .max(MAX_NODES, `A workflow can have up to ${MAX_NODES} steps`);
 
 export const edgesSchema = z
   .array(
@@ -64,7 +75,7 @@ const UNSTORABLE_JSON = /(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f][0-9a-f]{2})/;
 
 export const findGraphProblem = (nodes: NodesInput): string | null => {
   if (nodes.length === 0) {
-    return "Cannot save a workflow with no nodes";
+    return "Add a step before saving";
   }
 
   const ids = new Set<string>();
@@ -72,11 +83,11 @@ export const findGraphProblem = (nodes: NodesInput): string | null => {
 
   for (const node of nodes) {
     if (!node.type || !Object.hasOwn(NodeType, node.type)) {
-      return `Invalid node type "${node.type}" for node ${node.id}`;
+      return `"${node.type}" is not a step this app knows. Reload the page and try again.`;
     }
 
     if (ids.has(node.id)) {
-      return "Two nodes share the same id. Reload the editor and try again.";
+      return "Two steps got mixed up. Reload the page and try again.";
     }
     ids.add(node.id);
 
@@ -84,7 +95,10 @@ export const findGraphProblem = (nodes: NodesInput): string | null => {
     if (typeof variableName === "string") {
       const result = variableNameSchema.safeParse(variableName);
       if (!result.success) {
-        return result.error.issues[0]?.message ?? "Invalid variable name";
+        const problem = result.error.issues[0]?.message;
+        return variableName
+          ? `Rename "${variableName}": ${problem}`
+          : (problem ?? "Variable name is required");
       }
     }
 
@@ -94,35 +108,37 @@ export const findGraphProblem = (nodes: NodesInput): string | null => {
       json.length > MAX_NODE_DATA_LENGTH ||
       totalLength > MAX_GRAPH_DATA_LENGTH
     ) {
-      return "This workflow holds too much text to save. Shorten the largest node.";
+      return "This workflow holds too much text to save. Shorten the longest step.";
     }
     if (UNSTORABLE_JSON.test(json)) {
-      return "A node contains characters that cannot be saved. Retype the pasted text.";
+      return "A step contains characters that cannot be saved. Retype the pasted text.";
     }
   }
 
   const duplicates = findDuplicateVariableNames(nodes);
   if (duplicates.length > 0) {
-    return `Variable names must be unique. Duplicates: ${duplicates.join(", ")}`;
+    return `Each step needs its own variable name. Used twice: ${duplicates.join(", ")}`;
   }
 
   return null;
 };
 
 export const cleanEdges = (nodes: NodesInput, edges: EdgesInput) => {
-  const ids = new Set(nodes.map((node) => node.id));
+  const types = new Map(nodes.map((node) => [node.id, node.type]));
   const seen = new Set<string>();
 
   return edges.flatMap((edge) => {
     const connection = {
       fromNodeId: edge.source,
       toNodeId: edge.target,
-      fromOutput: edge.sourceHandle || "main",
+      fromOutput:
+        getBranch(types.get(edge.source), edge.sourceHandle) ??
+        (edge.sourceHandle || "main"),
       toInput: edge.targetHandle || "main",
     };
     const key = JSON.stringify(Object.values(connection));
 
-    if (!ids.has(edge.source) || !ids.has(edge.target) || seen.has(key)) {
+    if (!types.has(edge.source) || !types.has(edge.target) || seen.has(key)) {
       return [];
     }
     seen.add(key);
@@ -135,10 +151,71 @@ type StoredNode = { type: string; data: unknown };
 const SECRET_FIELD: Partial<Record<string, string>> = {
   [NodeType.GOOGLE_FORM_TRIGGER]: "secret",
   [NodeType.STRIPE_TRIGGER]: "webhookSecret",
+  [NodeType.WEBHOOK_TRIGGER]: "secret",
+  [NodeType.GITHUB_TRIGGER]: "secret",
   ...Object.fromEntries(AI_NODE_TYPES.map((type) => [type, "apiKey"])),
   ...Object.fromEntries(
     WEBHOOK_MESSAGE_NODE_TYPES.map((type) => [type, "webhookUrl"]),
   ),
+  ...SERVICE_NODE_SECRET_FIELDS,
+};
+
+export const toClientNodeData = ({ type, data }: StoredNode) => {
+  const visible = { ...asRecord(data) };
+  delete visible[STORED_SECRET_FLAG];
+  const secretField = SECRET_FIELD[type];
+  if (!secretField) return visible;
+
+  const secret = visible[secretField];
+  delete visible[secretField];
+  return typeof secret === "string" && secret
+    ? { ...visible, [STORED_SECRET_FLAG]: true }
+    : visible;
+};
+
+const SECRET_HEADER =
+  /auth|cookie|password|secret|token|(?:api|access|private)[-_]?key|^key$/i;
+
+const isTemplateOnly = (value: string) =>
+  value.replace(/\{\{[^{}]*\}\}/g, "").trim() === "";
+
+const copyHeader = (header: unknown) => {
+  const { key, value } = asRecord(header);
+  if (typeof key !== "string" || typeof value !== "string") return header;
+  const isSecret =
+    (SECRET_HEADER.test(key) && !isTemplateOnly(value)) ||
+    redactSecretsInText(value) !== value;
+  return isSecret ? { key, value: "" } : header;
+};
+
+const SECRET_QUERY =
+  /([?&][^=&#]*(?:key|token|secret|password|signature|auth)=)([^&#{]+)/gi;
+
+const copyValue = (value: unknown): unknown => {
+  if (typeof value === "string") return redactSecretsInText(value);
+  if (Array.isArray(value)) return value.map(copyValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [key, copyValue(child)]),
+    );
+  }
+  return value;
+};
+
+export const copyNodeData = (node: StoredNode): Record<string, unknown> => {
+  const visible = toClientNodeData(node);
+  delete visible[STORED_SECRET_FLAG];
+  const { headers, endpoint, ...rest } = copyTriggerData(node.type, visible);
+  const copy = copyValue(rest) as Record<string, unknown>;
+
+  if (Array.isArray(headers)) copy.headers = headers.map(copyHeader);
+  if (typeof endpoint === "string") {
+    copy.endpoint =
+      redactSecretsInText(endpoint) === endpoint
+        ? endpoint.replace(SECRET_QUERY, "$1")
+        : "";
+  }
+  return copy;
 };
 
 export const mergeStoredNodeData = (
@@ -146,7 +223,12 @@ export const mergeStoredNodeData = (
   stored: StoredNode | undefined,
   protect: (secret: string) => string,
 ): Record<string, unknown> => {
-  const data = { ...(node.data ?? {}) };
+  const data = mergeTriggerData(
+    node.type,
+    node.data ?? {},
+    stored?.type === node.type ? asRecord(stored.data) : null,
+  );
+  delete data[STORED_SECRET_FLAG];
   const secretField = SECRET_FIELD[node.type];
   if (!secretField) {
     return data;
@@ -157,7 +239,9 @@ export const mergeStoredNodeData = (
   const previous = stored?.type === node.type ? asRecord(stored.data) : {};
   const secret = previous[secretField];
   const usesCredential =
-    (isAiNodeType(node.type) || isWebhookMessageNodeType(node.type)) &&
+    (isAiNodeType(node.type) ||
+      isWebhookMessageNodeType(node.type) ||
+      isServiceNodeType(node.type)) &&
     typeof data.credentialId === "string" &&
     data.credentialId.length > 0;
 

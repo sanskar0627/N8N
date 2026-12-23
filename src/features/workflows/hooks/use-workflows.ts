@@ -3,9 +3,13 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { toast } from "sonner";
+import {
+  getLiveData,
+  withoutLiveData,
+} from "@/features/editor/lib/canvas-snapshot";
 import { useTRPC } from "@/trpc/client";
-import { useWorkflowsParams } from "./use-workflows-params";
 
 export const useSuspenseWorkflow = (id: string) => {
   const trpc = useTRPC();
@@ -13,22 +17,39 @@ export const useSuspenseWorkflow = (id: string) => {
   return useSuspenseQuery(trpc.workflows.getOne.queryOptions({ id }));
 };
 
-export const useCreateWorkflow = () => {
+const useNewWorkflowOptions = (failure: string) => {
   const queryClient = useQueryClient();
   const trpc = useTRPC();
 
+  return {
+    onSuccess: () => {
+      queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
+    },
+    onError: (error: { message: string; data?: { code: string } | null }) => {
+      if (error.data?.code === "FORBIDDEN") return;
+      toast.error(failure, { description: error.message });
+    },
+  };
+};
+
+export const useCreateWorkflow = () => {
+  const trpc = useTRPC();
+  const options = useNewWorkflowOptions("Couldn't create the workflow");
+  return useMutation(trpc.workflows.create.mutationOptions(options));
+};
+
+export const useCreateFromTemplate = () => {
+  const trpc = useTRPC();
+  const options = useNewWorkflowOptions("Couldn't create the workflow");
   return useMutation(
-    trpc.workflows.create.mutationOptions({
-      onSuccess: (data) => {
-        toast.success(`Workflow "${data.name}" created`);
-        queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
-      },
-      onError: (error) => {
-        if (error.data?.code === "FORBIDDEN") return;
-        toast.error(`Failed to create workflow: ${error.message}`);
-      },
-    }),
+    trpc.workflows.createFromTemplate.mutationOptions(options),
   );
+};
+
+export const useDuplicateWorkflow = () => {
+  const trpc = useTRPC();
+  const options = useNewWorkflowOptions("Couldn't duplicate the workflow");
+  return useMutation(trpc.workflows.duplicate.mutationOptions(options));
 };
 
 export const useRemoveWorkflow = () => {
@@ -38,7 +59,7 @@ export const useRemoveWorkflow = () => {
   return useMutation(
     trpc.workflows.remove.mutationOptions({
       onSuccess: (data) => {
-        toast.success(`Workflow "${data.name}" removed`);
+        toast.success(`"${data.name}" deleted`);
         queryClient.invalidateQueries(trpc.workflows.getMany.pathFilter());
         queryClient.invalidateQueries(trpc.executions.pathFilter());
         queryClient.removeQueries(
@@ -46,7 +67,9 @@ export const useRemoveWorkflow = () => {
         );
       },
       onError: (error) => {
-        toast.error(`Failed to remove workflow: ${error.message}`);
+        toast.error("Couldn't delete the workflow", {
+          description: error.message,
+        });
       },
     }),
   );
@@ -68,9 +91,34 @@ export const useUpdateWorkflowName = () => {
         queryClient.invalidateQueries(trpc.executions.pathFilter());
       },
       onError: (error) => {
-        toast.error(`Failed to rename workflow: ${error.message}`);
+        toast.error("Couldn't rename the workflow", {
+          description: error.message,
+        });
       },
     }),
+  );
+};
+
+export const usePatchCachedNode = (workflowId: string) => {
+  const queryClient = useQueryClient();
+  const trpc = useTRPC();
+
+  return useCallback(
+    (nodeId: string, values: Record<string, unknown>) => {
+      queryClient.setQueryData(
+        trpc.workflows.getOne.queryKey({ id: workflowId }),
+        (old) =>
+          old && {
+            ...old,
+            nodes: old.nodes.map((node) =>
+              node.id === nodeId
+                ? { ...node, data: { ...node.data, ...values } }
+                : node,
+            ),
+          },
+      );
+    },
+    [queryClient, trpc, workflowId],
   );
 };
 
@@ -92,7 +140,12 @@ export const useUpdateWorkflow = () => {
                 id: node.id,
                 type: node.type ?? undefined,
                 position: node.position,
-                data: node.data ?? {},
+                data: {
+                  ...withoutLiveData(node.data ?? {}),
+                  ...getLiveData(
+                    old.nodes.find((known) => known.id === node.id)?.data,
+                  ),
+                },
               })),
               edges: variables.edges.map((edge) => ({
                 id: `${edge.source}->${edge.target}`,

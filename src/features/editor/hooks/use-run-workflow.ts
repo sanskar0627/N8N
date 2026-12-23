@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useEditor } from "@/features/editor/context";
 import { getRunBlocker } from "@/features/editor/lib/graph";
+import { isTriggerType } from "@/features/editor/lib/node-catalog";
 import { useRunState } from "@/features/executions/hooks/use-node-status";
 import {
   getRunWarnings,
@@ -15,7 +16,7 @@ import { useExecuteWorkflow } from "@/features/workflows/hooks/use-workflows";
 import { useTRPC } from "@/trpc/client";
 
 const POLL_INTERVAL = 3_000;
-const ABANDONED_AFTER = 15 * 60 * 1_000;
+const ABANDONED_AFTER = 35 * 60 * 1_000;
 
 export const useRunWorkflow = () => {
   const { workflowId, stream, save, getCanvas, openSettings } = useEditor();
@@ -108,51 +109,65 @@ export const useRunWorkflow = () => {
     if (isError) setTrackedId(null);
   }, [announce, execution, isError, run, trackedId]);
 
-  const start = useCallback(async () => {
-    if (isStartingRef.current) return;
+  const start = useCallback(
+    async (testTriggerId?: string) => {
+      if (isStartingRef.current) return;
 
-    const canvas = getCanvas();
-    const blocker = getRunBlocker(canvas.nodes, canvas.edges);
-    if (blocker) {
-      const { nodeId } = blocker;
-      const node = canvas.nodes.find((candidate) => candidate.id === nodeId);
-      toast.error(blocker.message, {
-        id: "run-blocked",
-        action:
-          node && node.type !== "MANUAL_TRIGGER"
-            ? { label: "Set up", onClick: () => openSettings(node.id) }
-            : undefined,
-      });
-      return;
-    }
-
-    isStartingRef.current = true;
-    setIsStarting(true);
-    try {
-      const saved = await save();
-      if (!saved.ok) {
-        toast.error("Couldn't save, so nothing was run", {
-          description: saved.error,
+      const canvas = getCanvas();
+      const blocker = getRunBlocker(canvas.nodes, canvas.edges, testTriggerId);
+      if (blocker) {
+        const { nodeId } = blocker;
+        const node = canvas.nodes.find((candidate) => candidate.id === nodeId);
+        toast.error(blocker.message, {
+          id: "run-blocked",
+          action:
+            node && !isTriggerType(node.type)
+              ? { label: "Set up", onClick: () => openSettings(node.id) }
+              : undefined,
         });
         return;
       }
-      const { executionId } = await execute({ id: workflowId });
-      stream.dispatch({
-        type: "execution",
-        executionId,
-        status: "RUNNING",
-      });
-      stream.wake();
-      setTrackedId(executionId);
-    } catch (error) {
-      toast.error("Couldn't run this workflow", {
-        description: error instanceof Error ? error.message : undefined,
-      });
-    } finally {
-      isStartingRef.current = false;
-      setIsStarting(false);
-    }
-  }, [execute, getCanvas, openSettings, save, stream, workflowId]);
+
+      isStartingRef.current = true;
+      setIsStarting(true);
+      try {
+        const saved = await save();
+        if (!saved.ok) {
+          toast.error("Couldn't save, so nothing was run", {
+            description: saved.error,
+          });
+          return;
+        }
+        const { executionId, testData } = await execute({
+          id: workflowId,
+          testTriggerId,
+        });
+        if (testData) {
+          toast.info(
+            testData === "last"
+              ? "Trying it with the last data received"
+              : "Trying it with example data",
+            { id: "test-data" },
+          );
+        }
+        stream.dispatch({
+          type: "execution",
+          executionId,
+          status: "RUNNING",
+        });
+        stream.wake();
+        setTrackedId(executionId);
+      } catch (error) {
+        toast.error("Couldn't run this workflow", {
+          description: error instanceof Error ? error.message : undefined,
+        });
+      } finally {
+        isStartingRef.current = false;
+        setIsStarting(false);
+      }
+    },
+    [execute, getCanvas, openSettings, save, stream, workflowId],
+  );
 
   const isAbandoned =
     execution?.id === activeId &&

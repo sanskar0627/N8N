@@ -27,6 +27,15 @@ export const recordHistory = <T>(
   };
 };
 
+export const mapHistory = <T>(
+  history: History<T>,
+  change: (state: T) => T,
+): History<T> => ({
+  ...history,
+  past: history.past.map(change),
+  future: history.future.map(change),
+});
+
 export const undoHistory = <T>(
   history: History<T>,
   current: T,

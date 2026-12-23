@@ -18,7 +18,7 @@ const Page = async () => {
           New credential
         </h1>
         <p className="text-sm text-muted-foreground">
-          Save a key or webhook URL to reuse in your workflow nodes
+          Save a key or webhook URL once and use it in any step
         </p>
       </div>
       <Card className="shadow-none">

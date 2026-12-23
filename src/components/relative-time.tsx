@@ -3,6 +3,11 @@
 import { formatDistanceToNow } from "date-fns";
 import { useSyncExternalStore } from "react";
 
+const describeDistance = (date: Date) =>
+  Math.abs(Date.now() - date.getTime()) < 60_000
+    ? "just now"
+    : formatDistanceToNow(date, { addSuffix: true });
+
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let tick = 0;
@@ -50,7 +55,7 @@ export const RelativeTime = ({ value }: { value: Date | string }) => {
       title={useLocalDateTime(value) || undefined}
       suppressHydrationWarning
     >
-      {formatDistanceToNow(date, { addSuffix: true })}
+      {describeDistance(date)}
     </time>
   );
 };

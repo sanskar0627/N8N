@@ -14,6 +14,10 @@ export const nodeComponents = {
   [NodeType.GEMINI]: WorkflowNode,
   [NodeType.DISCORD]: WorkflowNode,
   [NodeType.SLACK]: WorkflowNode,
+  [NodeType.WEBHOOK_TRIGGER]: WorkflowNode,
+  [NodeType.SCHEDULE_TRIGGER]: WorkflowNode,
+  [NodeType.GITHUB_TRIGGER]: WorkflowNode,
+  [NodeType.CONDITION]: WorkflowNode,
+  [NodeType.TELEGRAM]: WorkflowNode,
+  [NodeType.EMAIL]: WorkflowNode,
 } as const satisfies NodeTypes;
-
-export type RegisteredNodeType = keyof typeof nodeComponents;

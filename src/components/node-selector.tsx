@@ -23,6 +23,7 @@ import {
   type NodeGroup,
   nodeDefinitions,
 } from "@/features/editor/lib/node-catalog";
+import { BRANCH_LABELS, type Branch } from "@/features/executions/lib/branches";
 import { NodeType } from "@/generated/prisma/enums";
 
 interface NodeSelectorProps {
@@ -31,10 +32,23 @@ interface NodeSelectorProps {
   onSelect: (type: NodeType) => void;
   existingTypes: readonly string[];
   afterLabel?: string;
+  branch?: Branch | null;
 }
 
-const TRIGGERS_FIRST: NodeGroup[] = ["trigger", "data", "ai", "message"];
-const ACTIONS_FIRST: NodeGroup[] = ["data", "ai", "message", "trigger"];
+const TRIGGERS_FIRST: NodeGroup[] = [
+  "trigger",
+  "data",
+  "ai",
+  "logic",
+  "message",
+];
+const ACTIONS_FIRST: NodeGroup[] = [
+  "data",
+  "ai",
+  "logic",
+  "message",
+  "trigger",
+];
 
 export const NodeSelector = ({
   open,
@@ -42,6 +56,7 @@ export const NodeSelector = ({
   onSelect,
   existingTypes,
   afterLabel,
+  branch,
 }: NodeSelectorProps) => {
   const hasTrigger = existingTypes.some(isTriggerType);
   const groups = (hasTrigger ? ACTIONS_FIRST : TRIGGERS_FIRST).filter(
@@ -50,7 +65,9 @@ export const NodeSelector = ({
 
   const title = hasTrigger || afterLabel ? "Add a step" : "Add a trigger";
   const description = afterLabel
-    ? `It will run after ${afterLabel}.`
+    ? branch
+      ? `It will run when the answer is ${BRANCH_LABELS[branch]}.`
+      : `It will run after ${afterLabel}.`
     : hasTrigger
       ? "Choose what happens next."
       : "Choose what starts this workflow.";

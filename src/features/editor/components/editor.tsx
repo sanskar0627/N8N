@@ -8,6 +8,7 @@ import {
   type Edge,
   type EdgeTypes,
   type FinalConnectionState,
+  type FitViewOptions,
   MarkerType,
   MiniMap,
   type Node,
@@ -16,7 +17,12 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import { PlusIcon, Redo2Icon, Undo2Icon } from "lucide-react";
-import { type ReactNode, type RefObject, useCallback } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+} from "react";
 import { toast } from "sonner";
 import { ErrorView, LoadingView } from "@/components/entity-components";
 import { Button } from "@/components/ui/button";
@@ -25,16 +31,19 @@ import { useEditor } from "@/features/editor/context";
 import type { useWorkflowCanvas } from "@/features/editor/hooks/use-workflow-canvas";
 import { getConnectionProblem } from "@/features/editor/lib/graph";
 import { GRID } from "@/features/editor/lib/placement";
+import { getBranch } from "@/features/executions/lib/branches";
 import { StepEdge } from "./step-edge";
 
 import "@xyflow/react/dist/style.css";
 
 export const EditorLoading = () => {
-  return <LoadingView message="Loading editor..." />;
+  return <LoadingView message="Opening workflow..." />;
 };
 
 export const EditorError = () => {
-  return <ErrorView message="Error loading editor" />;
+  return (
+    <ErrorView message="Couldn't open this workflow. Reload the page to try again." />
+  );
 };
 
 const snapGrid: [number, number] = [GRID, GRID];
@@ -42,8 +51,20 @@ const edgeTypes = { default: StepEdge } satisfies EdgeTypes;
 const defaultEdgeOptions = {
   markerEnd: { type: MarkerType.ArrowClosed, color: "#94a3b8" },
 };
-const fitViewOptions = { maxZoom: 1.2, padding: 0.3 };
+const fitViewOptions: FitViewOptions = {
+  maxZoom: 1.2,
+  padding: { top: 0.3, bottom: 0.3, left: "40px", right: "110px" },
+};
 const initialFitViewOptions = { ...fitViewOptions, minZoom: 0.6 };
+
+const isPlainStepClick = (event: ReactMouseEvent) => {
+  if (event.shiftKey || event.metaKey || event.ctrlKey) return false;
+  const target = event.target instanceof Element ? event.target : null;
+  return Boolean(
+    target?.closest(".react-flow__node") &&
+      !target.closest("button, .react-flow__handle"),
+  );
+};
 
 type CanvasProps = Pick<
   ReturnType<typeof useWorkflowCanvas>,
@@ -56,6 +77,7 @@ type CanvasProps = Pick<
   | "onDragStart"
   | "onDragStop"
 > & {
+  onStepClick: (node: Node) => void;
   flowRef: RefObject<ReactFlowInstance<Node, Edge> | null>;
   children?: ReactNode;
 };
@@ -67,6 +89,7 @@ export const EditorCanvas = ({
   canRedo,
   onNodesChange,
   onEdgesChange,
+  onStepClick,
   onDragStart,
   onDragStop,
   flowRef,
@@ -91,8 +114,16 @@ export const EditorCanvas = ({
         const canvas = getCanvas();
         const problem = getConnectionProblem(
           isFromSource
-            ? { source: state.fromNode.id, target: state.toNode.id }
-            : { source: state.toNode.id, target: state.fromNode.id },
+            ? {
+                source: state.fromNode.id,
+                target: state.toNode.id,
+                sourceHandle: state.fromHandle.id,
+              }
+            : {
+                source: state.toNode.id,
+                target: state.fromNode.id,
+                sourceHandle: state.toHandle?.id,
+              },
           canvas.nodes,
           canvas.edges,
         );
@@ -109,6 +140,7 @@ export const EditorCanvas = ({
         });
         openPicker({
           sourceId: state.fromNode.id,
+          branch: getBranch(state.fromNode.type, state.fromHandle.id),
           position: { x, y: y - 30 },
         });
       }
@@ -126,6 +158,9 @@ export const EditorCanvas = ({
         onConnect={connect}
         onConnectEnd={handleConnectEnd}
         isValidConnection={isValidConnection}
+        onNodeClick={(event, node) => {
+          if (isPlainStepClick(event)) onStepClick(node);
+        }}
         onNodeDragStart={onDragStart}
         onNodeDragStop={onDragStop}
         onSelectionDragStart={onDragStart}

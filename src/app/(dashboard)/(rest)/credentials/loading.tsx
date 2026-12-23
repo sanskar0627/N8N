@@ -4,7 +4,7 @@ export default function Loading() {
   return (
     <EntityPageSkeleton
       title="Credentials"
-      description="Manage reusable connections for workflow nodes"
+      description="Keys and links your steps use to reach other services"
     />
   );
 }
