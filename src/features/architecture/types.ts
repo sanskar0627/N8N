@@ -21,6 +21,7 @@ export type BoardNode = {
   shape?: "box" | "database" | "table" | "lanes" | "upright";
   logos?: string[];
   about: string;
+  choice?: { picked: string; over: string; reason: string };
   file?: string;
 };
 
@@ -66,8 +67,13 @@ export type NodeState = "waiting" | "running" | "done" | "skipped" | "failed";
 export type StoryStep = {
   title: string;
   text: string;
-  why?: string;
-  file?: string;
+  moves?: string[];
+  why: string;
+  instead: { option: string; reason: string };
+  question: { ask: string; answer: string };
+  term?: { name: string; meaning: string };
+  shown?: string[];
+  file: string;
   hops?: Hop[];
   active?: string[];
   focus?: "all" | string[];
@@ -75,6 +81,11 @@ export type StoryStep = {
   lanes?: number;
   chips?: string[];
 };
+
+export type Scene = Pick<
+  StoryStep,
+  "title" | "hops" | "active" | "focus" | "states" | "lanes" | "chips" | "shown"
+>;
 
 export type Story = {
   id: string;

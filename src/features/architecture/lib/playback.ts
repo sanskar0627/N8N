@@ -1,4 +1,4 @@
-import type { BoardSketch, Hop, Story, StoryStep } from "../types";
+import type { BoardSketch, Hop, Scene, Story, StoryStep } from "../types";
 import { type Area, joinAreas } from "./geometry";
 
 const SPEED = 330;
@@ -38,11 +38,22 @@ export const ease = (t: number) =>
 const READING_START_MS = 2_500;
 const READING_MS_PER_LETTER = 42;
 
-export const getReadingTime = ({ title, text, why = "" }: StoryStep) =>
+export const getReadingTime = ({ title, text, moves = [], why }: StoryStep) =>
   READING_START_MS +
-  (title.length + text.length + why.length) * READING_MS_PER_LETTER;
+  [title, text, ...moves, why].join("").length * READING_MS_PER_LETTER;
 
-export const findActive = (board: BoardSketch, step: StoryStep) => {
+export const numberHops = (hops: Hop[]) => {
+  let number = 0;
+  return hops.map(({ together }) => {
+    if (!together) number++;
+    return number;
+  });
+};
+
+export const isShown = ({ shown }: Scene, id: string) =>
+  !shown || shown.includes(id);
+
+export const findActive = (board: BoardSketch, step: Scene) => {
   const edges = new Set((step.hops ?? []).map(({ edge }) => edge));
   const nodes = new Set(step.active ?? []);
   for (const { id, from, to } of board.edges) {
@@ -59,7 +70,7 @@ export const findActive = (board: BoardSketch, step: StoryStep) => {
   };
 };
 
-const findBusy = (board: BoardSketch, step: StoryStep) => {
+const findBusy = (board: BoardSketch, step: Scene) => {
   if (!step.states) return findActive(board, step).nodes;
   const { nodes } = findActive(board, { ...step, states: undefined });
   const busy = Object.entries(step.states).flatMap(([id, state]) =>
@@ -84,17 +95,17 @@ export const getTripArea = (
   return joinAreas(board.nodes.filter(({ id }) => ends.includes(id)));
 };
 
-const READABLE_SCALE = 0.68;
+const READABLE_SCALE = 0.62;
 
 export const isReadable = (
   { width, height }: { width: number; height: number },
   view: { width: number; height: number },
 ) => Math.min(view.width / width, view.height / height) >= READABLE_SCALE;
 
-export const getFocusArea = (board: BoardSketch, step: StoryStep): Area => {
+export const getFocusArea = (board: BoardSketch, step: Scene): Area => {
   const whole = { x: 0, y: 0, w: board.width, h: board.height };
   if (step.focus === "all") return whole;
-  const ids = step.focus ?? findBusy(board, step);
+  const ids = step.shown ?? step.focus ?? findBusy(board, step);
   return joinAreas(board.nodes.filter(({ id }) => ids.includes(id))) ?? whole;
 };
 

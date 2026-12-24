@@ -3,11 +3,10 @@
 import {
   ArrowLeft,
   ArrowRight,
-  Code2,
+  ChevronDown,
   Expand,
   Pause,
   Play,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -29,9 +28,10 @@ import {
   type Place,
   toHash,
 } from "../lib/playback";
-import { getCodeLink, stories } from "../stories";
-import type { BoardSketch, StoryStep } from "../types";
+import { stories } from "../stories";
+import type { BoardSketch, Scene } from "../types";
 import { BoardView } from "./board-view";
+import { NodeNotes, StepNotes } from "./notes";
 
 const STILL_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -64,19 +64,7 @@ const useView = () => {
   return { ref, view };
 };
 
-const CodeLink = ({ file }: { file: string }) => (
-  <a
-    href={getCodeLink(file)}
-    target="_blank"
-    rel="noreferrer"
-    className="flex w-fit max-w-full items-start gap-2 rounded-md font-mono text-xs leading-5 text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-  >
-    <Code2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-    <span className="[overflow-wrap:anywhere]">{file}</span>
-  </a>
-);
-
-const WAITING: StoryStep = { title: "", text: "", focus: "all" };
+const WAITING: Scene = { title: "", focus: "all" };
 
 export const Explorer = ({
   first,
@@ -89,6 +77,8 @@ export const Explorer = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [follows, setFollows] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
+  const [showsStories, setShowsStories] = useState(false);
+  const notes = useRef<HTMLDivElement>(null);
   const isStill = useIsStill();
   const { ref, view } = useView();
   const page = useRef<HTMLElement>(null);
@@ -101,10 +91,17 @@ export const Explorer = ({
   const isFirst = place.story === 0 && place.step === 0;
   const isStoryEnd = place.step === story.steps.length - 1;
   const nextStory = stories[place.story + 1];
+  const nextLabel = isStoryEnd
+    ? nextStory
+      ? `Next story: ${nextStory.title}`
+      : "That was the last one"
+    : `Next: ${story.steps[place.step + 1].title}`;
 
   const goTo = useCallback((next: Place) => {
     setPlace(next);
     setSelected(null);
+    setShowsStories(false);
+    notes.current?.scrollTo({ top: 0 });
     window.history.replaceState(null, "", toHash(stories, next));
   }, []);
 
@@ -141,8 +138,10 @@ export const Explorer = ({
       const target = event.target instanceof Element ? event.target : null;
       if (event.key === "ArrowRight") walk(1);
       else if (event.key === "ArrowLeft") walk(-1);
-      else if (event.key === "Escape") setSelected(null);
-      else if (event.key === " " && !target?.closest("a, button")) {
+      else if (event.key === "Escape") {
+        setSelected(null);
+        setShowsStories(false);
+      } else if (event.key === " " && !target?.closest("a, button, summary")) {
         setIsPlaying((current) => !current);
       } else if (stories[Number(event.key) - 1]) {
         setIsPlaying(false);
@@ -182,7 +181,7 @@ export const Explorer = ({
           How it works inside
         </h1>
         <div className="ml-auto flex items-center gap-1">
-          {canZoom ? (
+          {canZoom || step.shown ? (
             <Button
               variant="ghost"
               size="sm"
@@ -215,47 +214,47 @@ export const Explorer = ({
             board={board}
             step={isMissing ? WAITING : step}
             view={view}
-            follows={follows && canZoom}
+            follows={follows && (canZoom || Boolean(step.shown))}
             isStill={isStill}
             selected={selected}
             onSelect={(id) => {
               setIsPlaying(false);
               setSelected(id === selected ? null : id);
+              setShowsStories(false);
+              notes.current?.scrollTo({ top: 0 });
             }}
           />
         </section>
 
-        <aside className="flex min-h-0 flex-col lg:w-[23.5rem] lg:shrink-0 lg:overflow-y-auto lg:border-l">
-          <div className="border-b px-5 py-4">
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Previous step"
-                disabled={isFirst}
-                onClick={() => walk(-1)}
-              >
-                <ArrowLeft aria-hidden="true" />
-              </Button>
-              <Button className="flex-1" onClick={play}>
-                {isPlaying ? (
-                  <Pause aria-hidden="true" />
-                ) : (
-                  <Play aria-hidden="true" />
+        <aside className="flex min-h-0 flex-col lg:w-[27rem] lg:shrink-0 lg:border-l">
+          <div className="border-b px-3 py-3">
+            <button
+              type="button"
+              aria-expanded={showsStories}
+              className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                setIsPlaying(false);
+                setShowsStories(!showsStories);
+              }}
+            >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-sm font-semibold tabular-nums">
+                {place.story + 1}
+              </span>
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {story.title}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                All {stories.length} stories
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform",
+                  showsStories && "rotate-180",
                 )}
-                {isPlaying ? "Pause" : "Play this story"}
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Next step"
-                disabled={isStoryEnd && !nextStory}
-                onClick={() => walk(1)}
-              >
-                <ArrowRight aria-hidden="true" />
-              </Button>
-            </div>
-            <div className="mt-3 flex gap-1.5">
+              />
+            </button>
+            <div className="mt-2 flex gap-1.5 px-2">
               {story.steps.map(({ title }, index) => (
                 <button
                   key={title}
@@ -280,84 +279,85 @@ export const Explorer = ({
           </div>
 
           <div
-            className="space-y-4 px-5 py-5 lg:min-h-[25.5rem] lg:shrink-0"
+            ref={notes}
+            className="min-h-0 flex-1 px-5 py-5 lg:overflow-y-auto"
             aria-live="polite"
           >
-            {node ? (
-              <>
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="architecture-hand text-2xl font-semibold leading-tight">
-                    {node.title}
-                  </h2>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Back to the story"
-                    className="-mr-2 -mt-1"
-                    onClick={() => setSelected(null)}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </div>
-                <p className="leading-relaxed">{node.about}</p>
-                {node.file ? <CodeLink file={node.file} /> : null}
-              </>
+            {showsStories ? (
+              <nav aria-label="Stories">
+                <ol className="space-y-1">
+                  {stories.map(({ id, title, steps }, index) => (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        aria-current={
+                          index === place.story ? "true" : undefined
+                        }
+                        className={cn(
+                          "flex w-full items-baseline gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+                          index === place.story && "bg-accent",
+                        )}
+                        onClick={() => goTo({ story: index, step: 0 })}
+                      >
+                        <span className="w-3 shrink-0 text-sm tabular-nums text-muted-foreground">
+                          {index + 1}
+                        </span>
+                        <span className="flex-1 font-medium">{title}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {steps.length} steps
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                <p className="hidden px-3 pt-4 text-xs leading-relaxed text-muted-foreground lg:block">
+                  Arrow keys move, space plays, 1 to 9 pick a story. Click any
+                  box in the drawing to read why it is there.
+                </p>
+              </nav>
+            ) : node ? (
+              <NodeNotes
+                key={node.id}
+                node={node}
+                onClose={() => setSelected(null)}
+              />
             ) : (
-              <>
-                <h2 className="architecture-hand text-2xl font-semibold leading-tight">
-                  {step.title}
-                </h2>
-                <p className="leading-relaxed">{step.text}</p>
-                {step.why ? (
-                  <div className="rounded-lg bg-muted px-4 py-3 text-sm leading-relaxed">
-                    <span className="font-semibold">Why: </span>
-                    {step.why}
-                  </div>
-                ) : null}
-                {step.file ? <CodeLink file={step.file} /> : null}
-                {isStoryEnd && nextStory ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => goTo({ story: place.story + 1, step: 0 })}
-                  >
-                    Next: {nextStory.title}
-                    <ArrowRight aria-hidden="true" />
-                  </Button>
-                ) : null}
-              </>
+              <StepNotes key={`${place.story}-${place.step}`} step={step} />
             )}
           </div>
 
-          <nav aria-label="Stories" className="border-t px-3 py-3">
-            <ol>
-              {stories.map(({ id, title }, index) => (
-                <li key={id}>
-                  <button
-                    type="button"
-                    aria-current={index === place.story ? "true" : undefined}
-                    className={cn(
-                      "flex w-full items-baseline gap-3 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-                      index === place.story && "bg-accent",
-                    )}
-                    onClick={() => {
-                      setIsPlaying(false);
-                      goTo({ story: index, step: 0 });
-                    }}
-                  >
-                    <span className="w-3 shrink-0 text-sm tabular-nums text-muted-foreground">
-                      {index + 1}
-                    </span>
-                    <span className="text-sm font-medium">{title}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <p className="hidden px-2 pt-3 text-xs text-muted-foreground lg:block">
-              Arrow keys move, space plays, 1 to 9 pick a story. Click any box
-              to read about it.
-            </p>
-          </nav>
+          <div className="sticky bottom-0 flex items-center gap-2 border-t bg-background px-5 py-3">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Previous step"
+              disabled={isFirst}
+              onClick={() => walk(-1)}
+            >
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={isPlaying ? "Pause" : "Play this story"}
+              title={isPlaying ? "Pause" : "Play this story"}
+              onClick={play}
+            >
+              {isPlaying ? (
+                <Pause aria-hidden="true" />
+              ) : (
+                <Play aria-hidden="true" />
+              )}
+            </Button>
+            <Button
+              className="min-w-0 flex-1 justify-between"
+              disabled={isStoryEnd && !nextStory}
+              onClick={() => walk(1)}
+            >
+              <span className="truncate">{nextLabel}</span>
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
         </aside>
       </div>
     </main>

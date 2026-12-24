@@ -35,6 +35,12 @@ export const systemBoard: Board = {
       tone: "blue",
       about:
         "The editor. People drag steps onto a canvas and join them with lines. It also shows a run live, step by step.",
+      choice: {
+        picked: "React Flow",
+        over: "my own canvas",
+        reason:
+          "Dragging, zooming and connecting boxes well takes months to build. React Flow is made for exactly this.",
+      },
       file: "src/features/editor",
     },
     {
@@ -49,6 +55,12 @@ export const systemBoard: Board = {
       tone: "violet",
       about:
         "Shopify, Stripe, GitHub, GitLab, Telegram, Typeform, Google Forms, or anything that can call a link.",
+      choice: {
+        picked: "Webhooks",
+        over: "ask each app every minute",
+        reason:
+          "Most of the questions would come back empty, and events would arrive late.",
+      },
       file: "src/app/api/webhooks",
     },
     {
@@ -62,6 +74,12 @@ export const systemBoard: Board = {
       tone: "grey",
       about:
         "Collects errors from the server and the browser, without the data inside people's workflows.",
+      choice: {
+        picked: "Sentry",
+        over: "read log files",
+        reason:
+          "It groups the same error together, shows the line of code and sends an email.",
+      },
       file: "src/lib/sentry-options.ts",
     },
     {
@@ -75,6 +93,12 @@ export const systemBoard: Board = {
       tone: "grey",
       about:
         "The reverse proxy. It handles the https certificate and passes requests to the container.",
+      choice: {
+        picked: "Caddy",
+        over: "Nginx",
+        reason:
+          "Nginx is just as good, but I would have to set up and renew the https certificate myself. Caddy does that alone.",
+      },
       file: "scripts/deploy.sh",
     },
     {
@@ -88,6 +112,12 @@ export const systemBoard: Board = {
       tone: "orange",
       about:
         "Every action in the app goes through one typed API. Each call checks the session and only touches rows the person owns.",
+      choice: {
+        picked: "tRPC",
+        over: "REST or GraphQL",
+        reason:
+          "Only my own website uses this API. With tRPC a changed field breaks the build, not the page.",
+      },
       file: "src/trpc/init.ts",
     },
     {
@@ -101,6 +131,12 @@ export const systemBoard: Board = {
       tone: "orange",
       about:
         "One open connection for each workflow on screen. The server pushes every status change through it.",
+      choice: {
+        picked: "Server-sent events",
+        over: "WebSockets",
+        reason:
+          "The page only listens. For one direction, a plain http answer that stays open is enough.",
+      },
       file: "src/app/api/workflows/[workflowId]/status/route.ts",
     },
     {
@@ -114,6 +150,12 @@ export const systemBoard: Board = {
       tone: "orange",
       about:
         "One address per service. Each one proves who sent the event before it starts anything.",
+      choice: {
+        picked: "One door per service",
+        over: "one door for all",
+        reason:
+          "Each service signs its messages in its own way. The shared rules are still written only once.",
+      },
       file: "src/features/triggers/server/trigger-receiver.ts",
     },
     {
@@ -127,6 +169,12 @@ export const systemBoard: Board = {
       tone: "orange",
       about:
         "Knows when every schedule is due next and sleeps until then. It lives inside the server, so there is nothing extra to run.",
+      choice: {
+        picked: "A timer inside the app",
+        over: "Linux cron or an outside service",
+        reason:
+          "It has to know about time zones, plans and changes people make in the app, and it is one less thing to run.",
+      },
       file: "src/features/triggers/lib/scheduler.ts",
     },
     {
@@ -140,6 +188,12 @@ export const systemBoard: Board = {
       tone: "yellow",
       about:
         "The single way into the engine. A button, a webhook and a clock all end up here.",
+      choice: {
+        picked: "One door for every run",
+        over: "three separate paths",
+        reason:
+          "Limits and the rule against duplicates are written once and can't be forgotten.",
+      },
       file: "src/features/executions/lib/start-workflow.ts",
     },
     {
@@ -153,6 +207,12 @@ export const systemBoard: Board = {
       tone: "yellow",
       about:
         "The engine shouts what happens, and open browsers listen. It also remembers the latest runs, so a page opened late can catch up.",
+      choice: {
+        picked: "The server's own memory",
+        over: "Redis",
+        reason:
+          "With one server, Redis would be a trip over the network to talk to myself. With two servers I would need it.",
+      },
       file: "src/features/executions/lib/status-bus.ts",
     },
     {
@@ -166,6 +226,12 @@ export const systemBoard: Board = {
       tone: "yellow",
       about:
         "Reads the drawing as a graph and works out what can run now, what has to wait and what gets skipped.",
+      choice: {
+        picked: "My own engine",
+        over: "Temporal or Inngest",
+        reason:
+          "They can continue a run after a crash, which mine can't. But they are a whole system to run, and my rules fit in a few hundred lines.",
+      },
       file: "src/features/executions/lib/run-steps.ts",
     },
     {
@@ -179,6 +245,12 @@ export const systemBoard: Board = {
       tone: "yellow",
       about:
         "Up to 5 steps of a run work at the same time. Every step type is one small function with the same shape.",
+      choice: {
+        picked: "One small function per step",
+        over: "one big function with many cases",
+        reason:
+          "A new step is a new file. Nothing that already works has to be touched.",
+      },
       file: "src/features/executions/lib/executor-registry.ts",
     },
     {
@@ -192,6 +264,11 @@ export const systemBoard: Board = {
       tone: "red",
       about:
         "Encrypts keys before they are saved and opens them only while a step runs. The encryption key is never in the database.",
+      choice: {
+        picked: "Encryption in the app",
+        over: "just trust the database",
+        reason: "If the database leaks, the keys in it are still locked.",
+      },
       file: "src/lib/encryption.ts",
     },
     {
@@ -205,6 +282,12 @@ export const systemBoard: Board = {
       tone: "red",
       about:
         "Caps on runs, steps, time and memory for each person, so one busy account can't slow down the rest.",
+      choice: {
+        picked: "Limits for each person",
+        over: "one limit for everybody",
+        reason:
+          "One busy person would use it all up, and everyone else would wait.",
+      },
       file: "src/features/executions/lib/run-slots.ts",
     },
     {
@@ -218,6 +301,12 @@ export const systemBoard: Board = {
       tone: "red",
       about:
         "Checks where an address really leads before calling it, so nobody can use M9M to reach private machines.",
+      choice: {
+        picked: "Checking the real address",
+        over: "block words like localhost",
+        reason:
+          "The same address can be written in endless ways. Where it leads can't be disguised.",
+      },
       file: "src/features/executions/lib/safe-http-url.ts",
     },
     {
@@ -232,6 +321,12 @@ export const systemBoard: Board = {
       tone: "green",
       about:
         "The one place that has to survive a restart. Everything else can be rebuilt from it.",
+      choice: {
+        picked: "Postgres",
+        over: "MongoDB",
+        reason:
+          "I need transactions, unique rules and rows that belong together. Where I want freedom, Postgres stores JSON too.",
+      },
       file: "prisma/schema.prisma",
     },
     {
@@ -246,6 +341,12 @@ export const systemBoard: Board = {
       tone: "violet",
       about:
         "OpenRouter, Gemini, Claude, OpenAI, Groq, Mistral, DeepSeek and Grok behind one shared step.",
+      choice: {
+        picked: "One step for 8 providers",
+        over: "one step per provider",
+        reason:
+          "The settings are the same. You can change the provider without building the step again.",
+      },
       file: "src/features/ai/providers.ts",
     },
     {
@@ -260,6 +361,12 @@ export const systemBoard: Board = {
       tone: "violet",
       about:
         "Slack, Discord, Telegram, email, Notion, Airtable and GitHub issues.",
+      choice: {
+        picked: "Each person's own key",
+        over: "one shared account",
+        reason:
+          "Messages come from the person's own workspace, and they can take the access back at any time.",
+      },
       file: "src/features/executions/components",
     },
     {
@@ -272,6 +379,12 @@ export const systemBoard: Board = {
       lines: ["the HTTP Request step"],
       tone: "violet",
       about: "Any public API. This is how M9M reaches apps it has no step for.",
+      choice: {
+        picked: "A general HTTP step",
+        over: "only ready-made steps",
+        reason:
+          "I can't build a step for every app. With this one, any app with an API works.",
+      },
       file: "src/features/executions/components/http-request/executor.ts",
     },
   ],

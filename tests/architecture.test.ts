@@ -15,6 +15,7 @@ import {
   getFocusArea,
   getTripArea,
   move,
+  numberHops,
   timeHops,
   toHash,
 } from "../src/features/architecture/lib/playback";
@@ -76,6 +77,45 @@ test("stories only use boxes and lines that are on their board", () => {
     const area = getFocusArea(board, step);
     assert.ok(area.w > 0 && area.h > 0);
   }
+});
+
+test("every step explains itself, and its numbers match the drawing", () => {
+  for (const { story, step } of steps) {
+    const name = `${story.id}: ${step.title}`;
+    for (const part of [
+      step.why,
+      step.instead.option,
+      step.instead.reason,
+      step.question.ask,
+      step.question.answer,
+    ]) {
+      assert.ok(part.length > 5, name);
+    }
+    assert.ok(!step.instead.option.endsWith("?"), name);
+    const numbers = numberHops(step.hops ?? []);
+    if (numbers.length > 0 && !step.states) {
+      assert.equal(step.moves?.length, numbers.at(-1), name);
+    } else if (!step.states) assert.equal(step.moves, undefined, name);
+  }
+  const [system] = boards;
+  for (const { id, choice } of system.nodes) assert.ok(choice, id);
+});
+
+test("the first story adds pieces and never takes one away", () => {
+  const [{ steps: building }] = stories;
+  const known = new Set(
+    boards[0].nodes
+      .map(({ id }) => id)
+      .concat((boards[0].zones ?? []).map(({ id }) => id)),
+  );
+  let before: string[] = [];
+  for (const { shown, title } of building) {
+    assert.ok(shown && shown.length > before.length, title);
+    for (const id of before) assert.ok(shown.includes(id), `${title}: ${id}`);
+    for (const id of shown) assert.ok(known.has(id), id);
+    before = shown;
+  }
+  assert.deepEqual([...before].sort(), [...known].sort());
 });
 
 test("step titles and packets are unique inside a story step", () => {
@@ -177,8 +217,8 @@ test("a link opens the same step again", () => {
 test("everything is lit when a step points at nothing", () => {
   const board = sketches.get("system");
   assert.ok(board);
-  assert.equal(findActive(board, stories[0].steps[0]).isLit("db"), true);
-  assert.equal(findActive(board, stories[0].steps[2]).isLit("db"), false);
+  assert.equal(findActive(board, { title: "" }).isLit("db"), true);
+  assert.equal(findActive(board, stories[0].steps[1]).isLit("db"), false);
 });
 
 test("a line to an unknown box is refused", () => {
