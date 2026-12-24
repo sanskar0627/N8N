@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "M9M — Visual Workflow Automation",
+    name: "M9M: visual workflow automation",
     short_name: "M9M",
     description:
-      "Build, automate, and orchestrate complex workflows visually with AI-powered steps.",
+      "Draw a workflow, connect AI models and apps, and run it by hand, on a schedule or when something happens.",
     start_url: "/home",
     display: "standalone",
     background_color: "#0a0a0a",

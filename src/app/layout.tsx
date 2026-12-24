@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { AppToaster } from "@/components/app-toaster";
+import { shareMetadata } from "@/components/seo/page-metadata";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { TRPCReactProvider } from "@/trpc/client";
 
 const geistSans = Geist({
@@ -15,66 +17,28 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const SITE_URL = process.env.BETTER_AUTH_URL || "https://m9m.sanskarshukla.com";
+const title = "M9M | Visual workflow automation with AI steps";
+const description =
+  "M9M is a visual workflow builder. Draw the steps, connect AI models and apps, then run them by hand, on a schedule or when something happens.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: {
-    default: "M9M — Visual Workflow Automation Platform",
-    template: "%s | M9M",
-  },
-  description:
-    "Build, automate, and orchestrate complex workflows visually. Connect AI models, APIs, and services with a powerful drag-and-drop editor. Self-hostable, open-source alternative to n8n and Zapier.",
-  keywords: [
-    "workflow automation",
-    "visual workflow builder",
-    "n8n alternative",
-    "zapier alternative",
-    "AI workflow",
-    "automation platform",
-    "drag and drop automation",
-    "API orchestration",
-    "self-hosted automation",
-    "no-code automation",
-  ],
+  applicationName: SITE_NAME,
+  title: { default: title, template: `%s | ${SITE_NAME}` },
+  description,
   authors: [{ name: "Sanskar Shukla", url: "https://sanskarshukla.com" }],
   creator: "Sanskar Shukla",
   publisher: "Sanskar Shukla",
-  openGraph: {
-    type: "website",
-    locale: "en_US",
-    url: SITE_URL,
-    siteName: "M9M",
-    title: "M9M — Visual Workflow Automation Platform",
-    description:
-      "Build, automate, and orchestrate complex workflows visually. Connect AI models, APIs, and services with a powerful drag-and-drop editor.",
-    images: [
-      {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "M9M Workflow Automation Platform",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "M9M — Visual Workflow Automation Platform",
-    description:
-      "Build, automate, and orchestrate complex workflows visually with AI-powered steps.",
-    creator: "@sanskar0627",
-    images: ["/og-image.png"],
+  ...shareMetadata({ title, description }),
+  verification: {
+    other: { "msvalidate.01": "6AF50858F3D157E627AC5FAEE7C9E89E" },
   },
   robots: {
     index: true,
     follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
+    "max-video-preview": -1,
+    "max-image-preview": "large",
+    "max-snippet": -1,
   },
 };
 

@@ -1,11 +1,13 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
+import { pageMetadata } from "@/components/seo/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Privacy",
-  description: "What M9M stores, why, and how to have it removed.",
-};
+export const metadata = pageMetadata({
+  title: "Privacy at M9M: what is stored and how to delete it",
+  description:
+    "What M9M stores about you, how your API keys are encrypted, how long run history is kept, who else handles your data, and how to delete your account.",
+  path: "/privacy",
+});
 
 const sections = [
   {
