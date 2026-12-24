@@ -17,12 +17,21 @@ export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
           </span>
         </Link>
         {children}
-        <Link
-          href="/privacy"
-          className="self-center rounded-md text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          Privacy
-        </Link>
+        <div className="flex justify-center gap-5 text-xs text-muted-foreground">
+          <Link
+            href="/architecture"
+            prefetch={false}
+            className="rounded-md underline-offset-4 hover:text-foreground hover:underline"
+          >
+            How it works
+          </Link>
+          <Link
+            href="/privacy"
+            className="rounded-md underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Privacy
+          </Link>
+        </div>
       </div>
     </main>
   );

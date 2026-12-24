@@ -135,6 +135,10 @@ AI provider keys and webhook URLs are stored in the in-app credentials vault, no
 
 Individual nodes can also be tested directly from the editor without running the full workflow.
 
+## How it works inside
+
+Open [/architecture](https://m9m.sanskarshukla.com/architecture) for an animated drawing of the whole system: nine short stories, each with the reasons behind it and links to the code.
+
 ## Share and back up workflows
 
 **Download** saves a workflow as a file without its credentials. **New workflow → Import from file** adds one or more of them to any account. Six ready-made examples are in [`showcase/`](showcase/README.md).

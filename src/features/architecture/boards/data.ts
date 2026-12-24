@@ -1,0 +1,137 @@
+import type { Board, BoardNode } from "../types";
+
+const table = (
+  id: string,
+  x: number,
+  y: number,
+  lines: string[],
+  tone: BoardNode["tone"],
+  about: string,
+): BoardNode => ({
+  id,
+  x,
+  y,
+  w: 240,
+  h: 62 + lines.length * 27,
+  title: id,
+  lines,
+  tone,
+  shape: "table",
+  about,
+  file: "prisma/schema.prisma",
+});
+
+export const dataBoard: Board = {
+  id: "data",
+  width: 1420,
+  height: 880,
+  nodes: [
+    table(
+      "Session",
+      40,
+      80,
+      ["token", "expiresAt"],
+      "grey",
+      "One row for each signed-in device, so people can sign out a lost phone.",
+    ),
+    table(
+      "Account",
+      40,
+      350,
+      ["google, github", "or password hash"],
+      "grey",
+      "How a person signs in. One person can have several.",
+    ),
+    table(
+      "User",
+      400,
+      190,
+      ["email (one each)", "emailVerified", "preferences"],
+      "blue",
+      "The owner of everything. Deleting a user removes all their rows.",
+    ),
+    table(
+      "Credential",
+      400,
+      540,
+      ["name", "type", "value (locked)"],
+      "red",
+      "A saved key. The value is encrypted before it gets here.",
+    ),
+    table(
+      "Workflow",
+      760,
+      190,
+      ["name", "updatedAt"],
+      "orange",
+      "The drawing's cover page. Its steps and lines are in their own tables.",
+    ),
+    table(
+      "Node",
+      1130,
+      60,
+      ["type", "position", "data (JSON)"],
+      "yellow",
+      "One step on the canvas. Settings are JSON, because every step type has different ones.",
+    ),
+    table(
+      "Connection",
+      1130,
+      350,
+      ["fromNode, fromOutput", "toNode, toInput"],
+      "yellow",
+      "One line on the canvas. The same line can't exist twice.",
+    ),
+    table(
+      "Execution",
+      760,
+      540,
+      [
+        "status",
+        "startedAt, completedAt",
+        "event id (one each)",
+        "output (JSON)",
+      ],
+      "green",
+      "One run. The unique event id is what stops the same event from running twice.",
+    ),
+  ],
+  edges: [
+    {
+      id: "user-session",
+      from: ["User", "left", 0.25],
+      to: ["Session", "right"],
+    },
+    {
+      id: "user-account",
+      from: ["User", "left", 0.75],
+      to: ["Account", "right"],
+    },
+    {
+      id: "user-credential",
+      from: ["User", "bottom"],
+      to: ["Credential", "top"],
+    },
+    { id: "user-workflow", from: ["User", "right"], to: ["Workflow", "left"] },
+    {
+      id: "workflow-node",
+      from: ["Workflow", "right", 0.3],
+      to: ["Node", "left"],
+    },
+    {
+      id: "workflow-connection",
+      from: ["Workflow", "right", 0.75],
+      to: ["Connection", "left"],
+    },
+    {
+      id: "node-connection",
+      from: ["Node", "bottom"],
+      to: ["Connection", "top"],
+    },
+    {
+      id: "workflow-execution",
+      from: ["Workflow", "bottom"],
+      to: ["Execution", "top"],
+    },
+  ],
+};

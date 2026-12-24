@@ -1,0 +1,70 @@
+.architecture-hand {
+  font-family: var(--font-hand), var(--font-geist-sans), sans-serif;
+}
+
+.architecture-focus {
+  opacity: 0;
+}
+
+.architecture-node:focus-visible .architecture-focus {
+  opacity: 1;
+}
+
+.architecture-lane {
+  transform-box: fill-box;
+  transform-origin: left;
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .architecture-line {
+    animation: architecture-draw 700ms ease-out backwards;
+  }
+
+  .architecture-fill {
+    animation: architecture-appear 500ms ease-out backwards;
+  }
+
+  .architecture-chip {
+    animation: architecture-appear 350ms ease-out backwards;
+  }
+
+  .architecture-lane {
+    animation: architecture-work 1900ms cubic-bezier(0.4, 0, 0.3, 1) infinite;
+  }
+}
+
+@keyframes architecture-draw {
+  from {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes architecture-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes architecture-work {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.85;
+  }
+
+  75% {
+    transform: scaleX(1);
+    opacity: 0.85;
+  }
+
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}

@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
         destination: "/home",
         permanent: false,
       },
+      {
+        source: "/:typo(arctecture|architechture|arcitecture)",
+        destination: "/architecture",
+        permanent: false,
+      },
     ];
   },
 };
