@@ -20,6 +20,7 @@ import {
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useBoards } from "../hooks/use-boards";
 import {
   fromHash,
   getReadingTime,
@@ -29,7 +30,7 @@ import {
   toHash,
 } from "../lib/playback";
 import { getCodeLink, stories } from "../stories";
-import type { BoardSketch } from "../types";
+import type { BoardSketch, StoryStep } from "../types";
 import { BoardView } from "./board-view";
 
 const STILL_QUERY = "(prefers-reduced-motion: reduce)";
@@ -75,7 +76,15 @@ const CodeLink = ({ file }: { file: string }) => (
   </a>
 );
 
-export const Explorer = ({ boards }: { boards: BoardSketch[] }) => {
+const WAITING: StoryStep = { title: "", text: "", focus: "all" };
+
+export const Explorer = ({
+  first,
+  others,
+}: {
+  first: BoardSketch;
+  others: string[];
+}) => {
   const [place, setPlace] = useState<Place>({ story: 0, step: 0 });
   const [isPlaying, setIsPlaying] = useState(false);
   const [follows, setFollows] = useState(true);
@@ -86,7 +95,7 @@ export const Explorer = ({ boards }: { boards: BoardSketch[] }) => {
 
   const story = stories[place.story];
   const step = story.steps[place.step];
-  const board = boards.find(({ id }) => id === story.board) ?? boards[0];
+  const { board, isMissing } = useBoards(first, others, story.board);
   const node = board.nodes.find(({ id }) => id === selected);
   const canZoom = !isReadable(board, view);
   const isFirst = place.story === 0 && place.step === 0;
@@ -163,6 +172,7 @@ export const Explorer = ({ boards }: { boards: BoardSketch[] }) => {
       <header className="flex items-center gap-3 border-b px-4 py-2.5 sm:px-5">
         <Link
           href="/login"
+          prefetch={false}
           className="flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <BrandMark className="size-7" />
@@ -203,7 +213,7 @@ export const Explorer = ({ boards }: { boards: BoardSketch[] }) => {
         >
           <BoardView
             board={board}
-            step={step}
+            step={isMissing ? WAITING : step}
             view={view}
             follows={follows && canZoom}
             isStill={isStill}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TRPCClientError } from "@trpc/client";
+import { z } from "zod";
 import {
   getAuthErrorMessage,
   getOAuthErrorMessage,
@@ -10,7 +11,11 @@ import {
   loginPath,
   pathWithSearch,
 } from "../src/features/auth/lib/return-path";
-import { signupSchema } from "../src/features/auth/lib/schema";
+import {
+  checkLogin,
+  checkSignup,
+  EMAIL_PATTERN,
+} from "../src/features/auth/lib/validation";
 import {
   getExecutionPollInterval,
   getOutputPreview,
@@ -91,8 +96,50 @@ describe("auth messages", () => {
       password,
       confirmPassword: password,
     });
-    assert.equal(signupSchema.safeParse(values("1234567")).success, false);
-    assert.equal(signupSchema.safeParse(values("12345678")).success, true);
+    const isAccepted = (password: string) =>
+      Object.values(checkSignup(values(password))).every((it) => it === null);
+    assert.equal(isAccepted("1234567"), false);
+    assert.equal(isAccepted("12345678"), true);
+    assert.equal(isAccepted("x".repeat(128)), true);
+    assert.equal(isAccepted("x".repeat(129)), false);
+  });
+
+  it("says what to fix in each field", () => {
+    assert.deepEqual(checkLogin({ email: "", password: "" }), {
+      email: "Enter a valid email address",
+      password: "Enter your password",
+    });
+    const signup = { email: "a@test.dev", password: "12345678" };
+    assert.deepEqual(checkSignup({ ...signup, confirmPassword: "" }), {
+      email: null,
+      password: null,
+      confirmPassword: "Enter your password again",
+    });
+    assert.equal(
+      checkSignup({ ...signup, confirmPassword: "1234567" }).confirmPassword,
+      "Passwords don't match",
+    );
+  });
+
+  it("accepts the same email addresses as the rest of the app", () => {
+    for (const email of [
+      "",
+      "a@test",
+      "a@test.dev",
+      "a+b.c@sub-domain.test.dev",
+      ".a@test.dev",
+      "a..b@test.dev",
+      "a.@test.dev",
+      "a@-test.dev",
+      " a@test.dev",
+      "é@test.dev",
+    ]) {
+      assert.equal(
+        EMAIL_PATTERN.test(email),
+        z.email().safeParse(email).success,
+        email,
+      );
+    }
   });
 });
 

@@ -6,6 +6,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { warmAuthClient } from "@/features/auth/lib/load-auth-client";
 
 interface AuthCardProps {
   title: string;
@@ -24,7 +25,7 @@ export const AuthCard = ({
   footer,
   children,
 }: AuthCardProps) => (
-  <Card>
+  <Card onFocusCapture={warmAuthClient} onPointerEnter={warmAuthClient}>
     <CardHeader className="text-center">
       <CardTitle>
         <h1>{title}</h1>

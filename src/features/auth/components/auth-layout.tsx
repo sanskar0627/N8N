@@ -9,6 +9,7 @@ export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Link
           href="/login"
+          prefetch={false}
           className="flex items-center justify-center gap-2.5 self-center rounded-md"
         >
           <BrandMark className="size-8" />
@@ -27,6 +28,7 @@ export const AuthLayout = ({ children }: { children: React.ReactNode }) => {
           </Link>
           <Link
             href="/privacy"
+            prefetch={false}
             className="rounded-md underline-offset-4 hover:text-foreground hover:underline"
           >
             Privacy

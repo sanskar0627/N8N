@@ -38,12 +38,14 @@ const article = techArticle({
   updatedAt: getUpdatedAt(page.path) ?? PUBLISHED_AT,
 });
 
-const sketches = boards.map(sketchBoard);
+const [firstBoard, ...otherBoards] = boards;
+const firstSketch = sketchBoard(firstBoard);
+const otherIds = otherBoards.map(({ id }) => id);
 
 export default function Page() {
   return (
     <div className={hand.variable}>
-      <Explorer boards={sketches} />
+      <Explorer first={firstSketch} others={otherIds} />
       <JsonLd things={[article, webSite(), person()]} />
     </div>
   );

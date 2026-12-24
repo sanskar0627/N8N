@@ -92,8 +92,6 @@ export type NodeSketch = BoardNode & { fill: Stroke[]; outline: Stroke[] };
 export type EdgeSketch = BoardEdge & {
   path: string;
   lines: Stroke[];
-  head: string;
-  ends: [Point, Point];
   middle: Point;
 };
 

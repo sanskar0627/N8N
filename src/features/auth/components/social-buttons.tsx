@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getAuthErrorMessage } from "@/features/auth/lib/auth-error";
-import { authClient } from "@/lib/auth-client";
+import { loadAuthClient } from "@/features/auth/lib/load-auth-client";
 
 const PROVIDERS = [
   { id: "google", name: "Google", icon: "/logo/google.svg" },
@@ -43,12 +43,14 @@ export const SocialButtons = ({
     setPending(provider);
     onError(null);
 
-    const { error } = await authClient.signIn
-      .social({
-        provider,
-        callbackURL: returnTo,
-        errorCallbackURL: errorPath,
-      })
+    const { error } = await loadAuthClient()
+      .then((client) =>
+        client.signIn.social({
+          provider,
+          callbackURL: returnTo,
+          errorCallbackURL: errorPath,
+        }),
+      )
       .catch(() => ({ error: {} }));
 
     if (error) {

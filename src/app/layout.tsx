@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { AppToaster } from "@/components/app-toaster";
 import { shareMetadata } from "@/components/seo/page-metadata";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
-import { TRPCReactProvider } from "@/trpc/client";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,6 +12,7 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 const title = "M9M | Visual workflow automation with AI steps";
@@ -49,14 +47,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body className="antialiased">
-        <TRPCReactProvider>
-          <NuqsAdapter>
-            {children}
-            <AppToaster />
-          </NuqsAdapter>
-        </TRPCReactProvider>
-      </body>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }

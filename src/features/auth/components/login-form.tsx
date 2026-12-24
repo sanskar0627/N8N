@@ -1,6 +1,5 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,9 +19,13 @@ import {
   getAuthErrorMessage,
   getOAuthErrorMessage,
 } from "@/features/auth/lib/auth-error";
+import { loadAuthClient } from "@/features/auth/lib/load-auth-client";
 import { loginPath, signupPath } from "@/features/auth/lib/return-path";
-import { type LoginValues, loginSchema } from "@/features/auth/lib/schema";
-import { authClient } from "@/lib/auth-client";
+import {
+  checkLogin,
+  type LoginValues,
+  resolveWith,
+} from "@/features/auth/lib/validation";
 import { AuthCard } from "./auth-card";
 import { SocialButtons, type SocialProviders } from "./social-buttons";
 
@@ -42,15 +45,15 @@ export function LoginForm({
   const [error, setError] = useState(() => getOAuthErrorMessage(oauthError));
   const [isDone, setIsDone] = useState(false);
   const form = useForm<LoginValues>({
-    resolver: zodResolver(loginSchema),
+    resolver: resolveWith(checkLogin),
     defaultValues: { email: "", password: "" },
   });
   const isPending = form.formState.isSubmitting || isDone;
 
   const onSubmit = async (values: LoginValues) => {
     setError(null);
-    const result = await authClient.signIn
-      .email(values)
+    const result = await loadAuthClient()
+      .then((client) => client.signIn.email(values))
       .catch(() => ({ error: {} }));
 
     if (result.error) {

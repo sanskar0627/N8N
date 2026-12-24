@@ -6,6 +6,7 @@ import type {
   BoardZone,
   Stroke,
 } from "../types";
+import { compactPath } from "./compact-path";
 import { routeEdge } from "./geometry";
 import { INK, TONES } from "./tones";
 
@@ -15,7 +16,7 @@ type Pen = NonNullable<Parameters<typeof pen.path>[1]>;
 
 const toStrokes = (drawing: ReturnType<typeof pen.path>): Stroke[] =>
   pen.toPaths(drawing).map(({ d, stroke, strokeWidth }) => ({
-    d: d.replace(/-?\d+\.\d+/g, (value) => String(Number((+value).toFixed(1)))),
+    d: compactPath(d),
     stroke,
     width: strokeWidth,
   }));
@@ -117,7 +118,8 @@ export const sketchBoard = (board: Board): BoardSketch => ({
     };
     return {
       ...edge,
-      ...route,
+      path: route.path,
+      middle: route.middle,
       lines: [
         ...toStrokes(pen.path(route.path, line)),
         ...toStrokes(pen.path(route.head, line)),

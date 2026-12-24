@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { getAuthErrorMessage } from "@/features/auth/lib/auth-error";
-import { signupSchema } from "@/features/auth/lib/schema";
+import { checkSignup } from "@/features/auth/lib/validation";
 import { authClient } from "@/lib/auth-client";
 import { useTRPC } from "@/trpc/client";
 import {
@@ -27,16 +27,15 @@ const getPasswordProblem = (
   next: string,
   again: string,
 ): { field: Field; message: string } | null => {
-  const issue = signupSchema.safeParse({
+  const problems = checkSignup({
     email,
     password: next,
     confirmPassword: again,
-  }).error?.issues[0];
-  return issue
-    ? {
-        field: issue.path[0] === "confirmPassword" ? "again" : "next",
-        message: issue.message,
-      }
+  });
+  const nextProblem = problems.email ?? problems.password;
+  if (nextProblem) return { field: "next", message: nextProblem };
+  return problems.confirmPassword
+    ? { field: "again", message: problems.confirmPassword }
     : null;
 };
 

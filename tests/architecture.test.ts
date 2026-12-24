@@ -3,10 +3,12 @@ import { existsSync } from "node:fs";
 import test from "node:test";
 import { AI_PROVIDER_IDS } from "../src/features/ai/providers";
 import { boards } from "../src/features/architecture/boards";
+import { compactPath } from "../src/features/architecture/lib/compact-path";
 import {
   aimCamera,
   routeEdge,
 } from "../src/features/architecture/lib/geometry";
+import { loadBoard } from "../src/features/architecture/lib/load-board";
 import {
   findActive,
   fromHash,
@@ -187,4 +189,26 @@ test("a line to an unknown box is refused", () => {
       to: ["db", "left"],
     }),
   );
+});
+
+test("short paths draw the same line", () => {
+  assert.equal(
+    compactPath("M10.04 20 C11.5 19.96, 12 18.2, 13 18 M0.3 -2 L5 5 L4 4.5"),
+    "m10 20c1.5 0 2-1.8 3-2m-12.7-20l4.7 7-1-.5",
+  );
+  assert.throws(() => compactPath("A1 2"));
+});
+
+test("a board that failed to load is asked for again", async (context) => {
+  const answers = [
+    new Response(null, { status: 500 }),
+    Response.json({ id: "data" }),
+  ];
+  const request = context.mock.method(globalThis, "fetch", async () =>
+    answers.shift(),
+  );
+  await assert.rejects(loadBoard("data"));
+  assert.equal((await loadBoard("data")).id, "data");
+  assert.equal((await loadBoard("data")).id, "data");
+  assert.equal(request.mock.callCount(), 2);
 });
