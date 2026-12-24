@@ -102,6 +102,7 @@ answers() {
 if docker run -d --name "$app" --restart unless-stopped --stop-timeout 60 \
   --network "$network" --dns 8.8.8.8 --dns 1.1.1.1 --env-file "$settings" -p "$port:3000" \
   --log-opt max-size=20m --log-opt max-file=3 "$repo:$version" >> "$log" 2>&1 && answers "/api/health?db=1"; then
+  docker update --restart no "$old" >/dev/null 2>&1 || true
   keep="$(docker container inspect "$old" --format '{{.Config.Image}}')"
   docker images "$repo" --format '{{.Repository}}:{{.Tag}}' | grep -vF -e "$repo:$version" -e "$keep" |
     xargs -r docker rmi >/dev/null 2>&1 || true
