@@ -41,7 +41,7 @@ export const deliveryBoard: Board = {
       tone: "orange",
       about:
         "GitHub's key is tied to this one script. It can't open a shell or read a file.",
-      file: "scripts/auto-deploy.sh",
+      file: "scripts/deploy.sh",
     },
     {
       id: "backup",

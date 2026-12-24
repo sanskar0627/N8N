@@ -531,14 +531,14 @@ export const stories: Story[] = [
       },
       {
         title: "A key that opens one door",
-        text: "GitHub tells the server which version to use. Its key can start one script and nothing else, and the script only accepts versions that are on main.",
-        why: "Keys can leak. If this one does, the worst anyone can do is update the site to code that is already there.",
-        file: "scripts/auto-deploy.sh",
+        text: "GitHub builds the new version and tells the server which one to use. Its key can start one script and nothing else, and the script only starts versions that GitHub built.",
+        why: "Keys can leak. If this one does, the worst anyone can do is start a version of M9M that already exists.",
+        file: "scripts/deploy.sh",
         hops: [{ edge: "release", label: "version id" }],
       },
       {
         title: "Copy first, change after",
-        text: "The new version is built while the old one keeps working. Then the database is backed up, and only then is its structure updated.",
+        text: "The server downloads the new version while the old one keeps working. Then the database is backed up, and only then is its structure updated.",
         file: "scripts/deploy.sh",
         hops: [{ edge: "save" }, { edge: "copy", label: "full copy" }],
       },

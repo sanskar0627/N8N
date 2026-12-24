@@ -75,7 +75,7 @@ export const systemBoard: Board = {
       tone: "grey",
       about:
         "The reverse proxy. It handles the https certificate and passes requests to the container.",
-      file: "docker-compose.prod.yml",
+      file: "scripts/deploy.sh",
     },
     {
       id: "api",

@@ -1,103 +1,115 @@
+#!/usr/bin/env bash
 set -euo pipefail
 
-owner_email="${1:-}"
-container="${M9M_CONTAINER:-m9m-app}"
-postgres_image="postgres:18-alpine"
-backup_dir="$HOME/m9m-backups"
+repo="${M9M_REPO:-ghcr.io/sanskar0627/m9m}"
+settings="${M9M_SETTINGS:-/root/m9m-live/.env}"
+backups="${M9M_BACKUPS:-/root/m9m-live/backups}"
+network="${M9M_NETWORK:-pokerllm_default}"
+port="${M9M_PORT:-3069}"
+app="${M9M_NAME:-m9m-app}"
+tries="${M9M_TRIES:-60}"
+old="$app-previous"
+postgres="postgres:18-alpine"
+version="${SSH_ORIGINAL_COMMAND:-${1:-}}"
 
-say() { printf '\n==> %s\n' "$1"; }
-stop() { printf '\nStopped: %s\n' "$1" >&2; exit 1; }
-label() { docker inspect "$container" --format "{{index .Config.Labels \"com.docker.compose.$1\"}}"; }
-read_env() { sed -n "s/^$1=//p" .env | tail -n 1 | tr -d "\"'\r"; }
+umask 077
+mkdir -p "$backups"
+log="$backups/last-deploy.log"
 
-cd "$(dirname "$0")/.."
-[ -f .env ] || stop "there is no .env file in $(pwd)."
-docker inspect "$container" >/dev/null 2>&1 || stop "the container $container was not found."
+say() {
+  printf '==> %s\n' "$1" >> "$log"
+  printf '==> %s\n' "$1" 2>/dev/null || true
+}
+stop() {
+  say "Stopped: $1"
+  exit 1
+}
+exists() { docker container inspect "$1" >/dev/null 2>&1; }
 
-project="$(label project)"
-config="$(label project.config_files)"
-[ -n "$project" ] && [ -f "$config" ] || stop "$container was not started with docker compose."
-compose() { docker compose -p "$project" -f "$config" "$@"; }
+[ -f "$settings" ] || { echo "The settings file $settings is missing." >&2; exit 1; }
+if [ "$version" = "check" ]; then
+  exists "$app" && echo "ready"
+  exit
+fi
+[[ "$version" =~ ^[0-9a-f]{40}$ ]] || { echo "This key can only update M9M." >&2; exit 2; }
 
-case "$(read_env BETTER_AUTH_URL)" in
-  https://*) ;;
-  *) [ -n "${M9M_REHEARSAL:-}" ] || stop "BETTER_AUTH_URL in .env has to be the public https address." ;;
-esac
+exec 9> "$backups/.lock"
+flock -w 1800 9 || { echo "Another update is still running." >&2; exit 1; }
+trap '' HUP PIPE INT TERM
+date -u > "$log"
 
-database_url="$(read_env DATABASE_URL | sed 's/-pooler\././')"
-[ -n "$database_url" ] || stop "DATABASE_URL is missing in .env."
-export DATABASE_URL="$database_url"
+token=""
+IFS= read -r -t 10 token || true
 
-say "Building the new version while the old one keeps running"
-image_id() { docker image inspect "$1" --format '{{.Id}}' 2>/dev/null || true; }
-replaced="$(image_id m9m:previous) $(image_id m9m-schema)"
-docker tag "$(docker inspect "$container" --format '{{.Image}}')" m9m:previous
-compose build app
-docker build --quiet --target deps -t m9m-schema .
+put_back() {
+  docker rm -f "$app" >/dev/null 2>&1 || true
+  docker rename "$old" "$app"
+  docker start "$app" >/dev/null
+}
+if ! exists "$app" && exists "$old"; then
+  say "The last update was cut off. Bringing the old version back first"
+  put_back
+fi
+exists "$app" || stop "$app does not exist on this server."
+
+say "Downloading $version"
+login="$(mktemp -d)"
+trap 'rm -rf "$login"' EXIT
+if [ -n "$token" ]; then
+  printf '%s' "$token" | DOCKER_CONFIG="$login" docker login "${repo%%/*}" -u github --password-stdin >> "$log" 2>&1 ||
+    stop "GitHub did not let the server download the new version."
+fi
+for image in "$repo:$version" "$repo:$version-schema"; do
+  DOCKER_CONFIG="$login" docker pull -q "$image" >> "$log" 2>&1 || stop "the new version could not be downloaded."
+done
+rm -rf "$login"
+
+DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' "$settings" | tail -n 1 | sed 's/-pooler\././')"
+[ -n "$DATABASE_URL" ] || stop "DATABASE_URL is missing in the settings."
+export DATABASE_URL
 
 say "Backing up the database"
-mkdir -p "$backup_dir"
-chmod 700 "$backup_dir"
-backup="$backup_dir/m9m-$(date +%Y%m%d-%H%M%S).dump"
-(umask 077 && docker run --rm -e DATABASE_URL "$postgres_image" \
-  sh -c 'pg_dump --format=custom --no-owner "$DATABASE_URL"' > "$backup")
-docker run --rm -i "$postgres_image" pg_restore --list < "$backup" | grep -q 'TABLE DATA public user' \
-  || stop "the backup is not complete. Nothing was changed."
-echo "Saved to $backup ($(du -h "$backup" | cut -f1))"
-
-if [ -n "$owner_email" ]; then
-  if ! grep -q '^OWNER_EMAILS=..*' .env; then
-    cp -p .env "$backup_dir/env-$(date +%Y%m%d-%H%M%S)"
-    sed -i.tmp '/^OWNER_EMAILS=/d' .env && rm -f .env.tmp
-    printf '\nOWNER_EMAILS=%s\n' "$owner_email" >> .env
-  fi
-  query() {
-    docker run --rm -i -e DATABASE_URL "$postgres_image" \
-      sh -c 'psql "$DATABASE_URL" -X -q -t -A -v ON_ERROR_STOP=1 -v email="$1"' sh "$owner_email"
-  }
-  verified="$(echo "SELECT \"emailVerified\" FROM \"user\" WHERE lower(\"email\") = lower(:'email');" | query)"
-  case "$verified" in
-    t) echo "Owner account $owner_email is ready." ;;
-    f)
-      printf 'The email of %s is not verified, so it would not get Pro. Mark it as verified? [y/N] ' "$owner_email"
-      read -r answer
-      if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
-        echo "UPDATE \"user\" SET \"emailVerified\" = true WHERE lower(\"email\") = lower(:'email');" | query
-        echo "Marked as verified."
-      else
-        stop "the owner email was left unverified. The site was not changed."
-      fi
-      ;;
-    *) echo "No account uses $owner_email yet. Sign in with Google after this to create it." ;;
-  esac
-fi
+backup="$backups/m9m-$(date -u +%Y%m%d-%H%M%S).dump"
+docker run --rm --network "$network" -e DATABASE_URL "$postgres" \
+  sh -c 'pg_dump --format=custom --no-owner "$DATABASE_URL"' > "$backup" 2>> "$log" ||
+  stop "the backup failed. Nothing was changed."
+docker run --rm -i "$postgres" pg_restore --list < "$backup" 2>> "$log" | grep 'TABLE DATA public user' >/dev/null ||
+  stop "the backup is not complete. Nothing was changed."
 
 say "Updating the database structure"
-docker run --rm -e DATABASE_URL m9m-schema npx prisma db push
+docker run --rm --network "$network" -e DATABASE_URL "$repo:$version-schema" npx prisma db push < /dev/null >> "$log" 2>&1 ||
+  stop "the database structure could not be updated. The old version is still running."
 
 say "Starting the new version"
-compose up -d --no-build app
+docker rm -f "$old" >/dev/null 2>&1 || true
+docker stop -t 60 "$app" >/dev/null
+docker rename "$app" "$old"
 
-status="starting"
-for _ in $(seq 60); do
-  status="$(docker inspect "$container" --format '{{.State.Health.Status}}')"
-  [ "$status" = "healthy" ] && break
-  sleep 2
-done
-
-if [ "$status" = "healthy" ] && docker exec "$container" node -e \
-  "fetch('http://127.0.0.1:3000/api/health?db=1').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then
-  for image in $replaced; do
-    [ "$image" = "$(image_id m9m:previous)" ] || [ "$image" = "$(image_id m9m-schema)" ] ||
-      docker rmi "$image" >/dev/null 2>&1 || true
+answers() {
+  local path="$1"
+  for ((i = 0; i < tries; i++)); do
+    if docker exec "$app" node -e \
+      "fetch('http://127.0.0.1:3000$path').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" < /dev/null >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
   done
-  ls -1t "$backup_dir"/m9m-*.dump | tail -n +11 | while read -r old; do rm -f "$old"; done
-  say "Done. The new version is live."
+  return 1
+}
+
+if docker run -d --name "$app" --restart unless-stopped --stop-timeout 60 \
+  --network "$network" --dns 8.8.8.8 --dns 1.1.1.1 --env-file "$settings" -p "$port:3000" \
+  --log-opt max-size=20m --log-opt max-file=3 "$repo:$version" >> "$log" 2>&1 && answers "/api/health?db=1"; then
+  keep="$(docker container inspect "$old" --format '{{.Config.Image}}')"
+  docker images "$repo" --format '{{.Repository}}:{{.Tag}}' | grep -vF -e "$repo:$version" -e "$keep" |
+    xargs -r docker rmi >/dev/null 2>&1 || true
+  find "$backups" -name 'm9m-*.dump' | sort -r | tail -n +11 | xargs -r rm -f
+  say "Live: $version"
   exit 0
 fi
 
-docker logs --tail 40 "$container" >&2 || true
-image="$(docker inspect "$container" --format '{{.Config.Image}}')"
-docker tag m9m:previous "$image"
-compose up -d --no-build --force-recreate app
-stop "the new version was not healthy, so the previous one is running again. The backup is at $backup."
+docker logs --tail 200 "$app" >> "$log" 2>&1 || true
+say "The new version was not healthy. Bringing the old one back"
+put_back
+answers "/login" && stop "the old version is live again. The full log is on the server in $log"
+stop "the old version did not come back either. The site needs a look now."

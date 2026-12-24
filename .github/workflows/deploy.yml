@@ -56,29 +56,42 @@ jobs:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AUTO_DEPLOY == 'on'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     environment:
       name: production
       url: https://m9m.sanskarshukla.com
     concurrency:
       group: production
       cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/sanskar0627/m9m:${{ github.sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v5
+      - name: Build and store the new version
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          source="org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          docker build --pull --label "$source" -t "$IMAGE" .
+          docker build --target deps --label "$source" -t "$IMAGE-schema" .
+          docker push -q "$IMAGE"
+          docker push -q "$IMAGE-schema"
       - name: Update the server
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
         run: |
           umask 077
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 "$DEPLOY_TARGET" "$GITHUB_SHA"
+          printf '%s\n' "$GH_TOKEN" | ssh -T -i ~/.ssh/deploy -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 "$DEPLOY_HOST" "$GITHUB_SHA"
       - name: Open the live site
         run: curl --fail --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors --max-time 20 "https://m9m.sanskarshukla.com/api/health?db=1"
-      - uses: actions/checkout@v5
-        continue-on-error: true
       - name: Tell search engines about the pages
         continue-on-error: true
         timeout-minutes: 2
