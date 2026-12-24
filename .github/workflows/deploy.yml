@@ -42,6 +42,15 @@ jobs:
       - run: npm run typecheck
       - run: npx prisma db push
       - run: npm run test:db
+      - run: npm run build
+      - name: Check the public pages without a database
+        env:
+          DATABASE_URL: postgresql://nobody@127.0.0.1:1/none
+          BETTER_AUTH_SECRET: only-used-by-this-check-0123456789
+          ENCRYPTION_KEY: only-used-by-this-check-0123456789
+        run: |
+          npx next start -p 3000 &
+          node scripts/check-pages.mjs http://localhost:3000
 
   deploy:
     needs: test
@@ -68,3 +77,9 @@ jobs:
           ssh -i ~/.ssh/deploy -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 "$DEPLOY_TARGET" "$GITHUB_SHA"
       - name: Open the live site
         run: curl --fail --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors --max-time 20 "https://m9m.sanskarshukla.com/api/health?db=1"
+      - uses: actions/checkout@v5
+        continue-on-error: true
+      - name: Tell search engines about the pages
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/submit-indexnow.mjs https://m9m.sanskarshukla.com

@@ -13,6 +13,33 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
 
+const noIndex = [{ key: "X-Robots-Tag", value: "noindex" }];
+
+const privatePaths = [
+  "/api/:path*",
+  "/:section(home|templates|settings|help|workflows|credentials|executions)/:path*",
+];
+
+const authVariants = ["next", "error", "deleted"].map((key) => ({
+  source: "/:page(login|signup)",
+  has: [{ type: "query" as const, key }],
+  headers: noIndex,
+}));
+
+const publicFileCaching = [
+  {
+    key: "Cache-Control",
+    value: "public, max-age=86400, stale-while-revalidate=604800",
+  },
+];
+
+const publicFiles = [
+  "/logo/:path*",
+  "/logos/:path*",
+  "/og/:path*",
+  "/og-image.png",
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   devIndicators: false,
@@ -21,7 +48,12 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: false },
   serverExternalPackages: ["pg", "@prisma/adapter-pg"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      ...privatePaths.map((source) => ({ source, headers: noIndex })),
+      ...authVariants,
+      ...publicFiles.map((source) => ({ source, headers: publicFileCaching })),
+    ];
   },
   async redirects() {
     return [
