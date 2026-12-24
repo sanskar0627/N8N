@@ -148,7 +148,8 @@ docker run --env-file .env -p 3000:3000 m9m
 
 `docker run --env-file` keeps quotes as part of the value, so leave them out of `.env`.
 
-- To update a server that runs `docker-compose.prod.yml`: `git pull --ff-only && bash scripts/deploy.sh you@example.com`. It backs up the database, updates its structure, starts the new version and goes back to the old one if the new one is not healthy. The email is the owner account, which gets Pro for free.
+- Every push to `main` runs the tests, and if they pass GitHub updates the server (`.github/workflows/deploy.yml`). Turn this on once from your own computer with `bash scripts/setup-auto-deploy.sh user@server you@example.com`. Turn it off with `gh variable set AUTO_DEPLOY --body off`.
+- To update a server that runs `docker-compose.prod.yml` by hand: `git pull --ff-only && bash scripts/deploy.sh you@example.com`. It backs up the database, updates its structure, starts the new version and goes back to the old one if the new one is not healthy. The email is the owner account, which gets Pro for free.
 - `.github/workflows/check-site.yml` opens the live site about every ten minutes and reports an outage to Sentry. Every sign-in is reported there too, tagged `account_event`.
 - Apply schema changes with `npx prisma db push` before starting a new version.
 - `GET /api/health` answers while the server is up. `GET /api/health?db=1` also checks the database and returns 503 when it cannot be reached.

@@ -29,6 +29,8 @@ database_url="$(read_env DATABASE_URL | sed 's/-pooler\././')"
 export DATABASE_URL="$database_url"
 
 say "Building the new version while the old one keeps running"
+image_id() { docker image inspect "$1" --format '{{.Id}}' 2>/dev/null || true; }
+replaced="$(image_id m9m:previous) $(image_id m9m-schema)"
 docker tag "$(docker inspect "$container" --format '{{.Image}}')" m9m:previous
 compose build app
 docker build --quiet --target deps -t m9m-schema .
@@ -85,6 +87,11 @@ done
 
 if [ "$status" = "healthy" ] && docker exec "$container" node -e \
   "fetch('http://127.0.0.1:3000/api/health?db=1').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then
+  for image in $replaced; do
+    [ "$image" = "$(image_id m9m:previous)" ] || [ "$image" = "$(image_id m9m-schema)" ] ||
+      docker rmi "$image" >/dev/null 2>&1 || true
+  done
+  ls -1t "$backup_dir"/m9m-*.dump | tail -n +11 | while read -r old; do rm -f "$old"; done
   say "Done. The new version is live."
   exit 0
 fi
