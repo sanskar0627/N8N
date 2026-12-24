@@ -240,7 +240,7 @@ test("the free plan limit holds for files", options, async () => {
 });
 
 test("the list shows steps in order and the latest run", options, async () => {
-  const { prisma, createWorkflow, prepareTemplate, addListDetails } =
+  const { prisma, createWorkflow, prepareTemplate, listWorkflows } =
     await load();
   const user = await createUser();
   const ran = await createWorkflow(
@@ -263,7 +263,12 @@ test("the list shows steps in order and the latest run", options, async () => {
     })),
   });
 
-  const [first, second] = await addListDetails([ran, idle]);
+  const [second, first] = await listWorkflows({
+    userId: user.id,
+    search: "",
+    skip: 0,
+    take: 10,
+  });
   assert.deepEqual(first.stepTypes, [
     "MANUAL_TRIGGER",
     "HTTP_REQUEST",
@@ -272,5 +277,5 @@ test("the list shows steps in order and the latest run", options, async () => {
   assert.equal(first.lastRun?.status, "FAILED");
   assert.equal(first.lastRun?.startedAt.getTime(), startedAt.getTime());
   assert.equal(second.lastRun, null);
-  assert.deepEqual(await addListDetails([]), []);
+  assert.deepEqual([first.id, second.id], [ran.id, idle.id]);
 });

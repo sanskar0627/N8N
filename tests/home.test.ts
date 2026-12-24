@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isTriggerType } from "../src/features/editor/lib/node-definitions";
 import { getAttentionItems } from "../src/features/home/lib/attention";
+import { buildBoard, buildExampleBoard } from "../src/features/home/lib/board";
+import {
+  findExampleOrder,
+  layOutBoard,
+  pickShownBoard,
+} from "../src/features/home/lib/board-layout";
 import { getGreeting } from "../src/features/home/lib/greeting";
-import { pickIdeas, pickStarters } from "../src/features/home/lib/ideas";
+import { EXAMPLE_IDS, pickIdeas } from "../src/features/home/lib/ideas";
 import {
   BUCKET_MS,
   getSuccessRate,
@@ -11,11 +17,14 @@ import {
   summarizeWeek,
 } from "../src/features/home/lib/stats";
 import { getUpcomingRuns } from "../src/features/home/lib/upcoming";
+import { describeWeek } from "../src/features/home/lib/week-text";
 import {
   findTemplates,
   TEMPLATE_GROUPS,
 } from "../src/features/workflows/template-groups";
 import {
+  buildTemplateGraph,
+  findWorkflowTemplate,
   GROUP_BY_TRIGGER,
   getTemplateSummaries,
   WORKFLOW_TEMPLATES,
@@ -248,10 +257,138 @@ test("every template can be browsed and searched", () => {
 
 test("suggestions are ready to run first and never repeat", () => {
   const summaries = getTemplateSummaries();
-  assert.deepEqual(pickStarters(summaries)[0].needs, []);
+  assert.deepEqual(
+    summaries.find(({ id }) => id === EXAMPLE_IDS[0])?.needs,
+    [],
+  );
   for (let day = 0; day < 40; day++) {
     const ideas = pickIdeas(summaries, [summaries[0].name], day);
     assert.equal(new Set(ideas.map(({ id }) => id)).size, 3);
     assert.ok(!ideas.some(({ id }) => id === summaries[0].id));
   }
+});
+
+const weatherBoard = (run: {
+  status: "SUCCESS" | "FAILED" | "RUNNING";
+  output: unknown;
+}) => {
+  const template = findWorkflowTemplate("exchange-rates");
+  assert.ok(template);
+  let count = 0;
+  const { nodes, edges } = buildTemplateGraph(template, () => `n${count++}`);
+  return buildBoard({
+    id: "w",
+    name: "Rates",
+    updatedAt: new Date(NOW - 60_000),
+    nodes,
+    connections: edges.map(({ source, target, sourceHandle }) => ({
+      id: `${source}-${target}`,
+      workflowId: "w",
+      fromNodeId: source,
+      toNodeId: target,
+      fromOutput: sourceHandle,
+    })),
+    run: {
+      id: "r",
+      workflowId: "w",
+      startedAt: new Date(NOW),
+      error: run.status === "FAILED" ? "The server did not answer" : null,
+      ...run,
+    },
+  });
+};
+
+const nameOf = (index: number) => {
+  const data = findWorkflowTemplate("exchange-rates")?.steps[index].data;
+  return String(data?.variableName);
+};
+
+test("the board shows what every step did and what came out", () => {
+  const board = weatherBoard({
+    status: "SUCCESS",
+    output: {
+      [nameOf(1)]: {
+        httpResponse: { data: { eur: 0.9 } },
+        status: 200,
+        ok: true,
+      },
+      [nameOf(2)]: { text: "A dollar is 0.90 euros" },
+    },
+  });
+  assert.deepEqual(
+    board.steps.map(({ status }) => status),
+    ["success", "success", "success"],
+  );
+  assert.equal(board.steps[1].note, "eur 0.9");
+  assert.equal(board.result?.text, "A dollar is 0.90 euros");
+  assert.deepEqual(board.start, {});
+  assert.equal(board.edges.length, 2);
+});
+
+test("the board shows where a run failed and hides keys", () => {
+  const failed = weatherBoard({ status: "FAILED", output: {} });
+  assert.deepEqual(
+    failed.steps.map(({ status }) => status),
+    ["success", "error", null],
+  );
+  assert.equal(failed.steps[1].note, "The server did not answer");
+  assert.equal(failed.result, null);
+
+  const secret = "sk-abcdefghijklmnop";
+  const shown = weatherBoard({
+    status: "SUCCESS",
+    output: { [nameOf(2)]: { text: `The key is ${secret}` } },
+  });
+  assert.ok(shown.result);
+  assert.ok(!JSON.stringify(shown).includes(secret));
+
+  const running = weatherBoard({ status: "RUNNING", output: null });
+  assert.ok(running.steps.every(({ status }) => status === null));
+});
+
+test("a workflow that works is shown before one that needs setup", () => {
+  const ready = weatherBoard({ status: "SUCCESS", output: {} });
+  const later = new Date(NOW + 60_000);
+  const unfinished = {
+    ...ready,
+    id: "x",
+    setup: "Add a key",
+    updatedAt: later,
+  };
+  const running = weatherBoard({ status: "RUNNING", output: null });
+  assert.equal(pickShownBoard([unfinished, ready])?.id, "w");
+  assert.equal(
+    pickShownBoard([ready, unfinished, running])?.run?.status,
+    "RUNNING",
+  );
+  assert.equal(pickShownBoard([]), undefined);
+});
+
+test("every example draws inside the board and follows one path", () => {
+  for (const id of EXAMPLE_IDS) {
+    const template = findWorkflowTemplate(id);
+    assert.ok(template, id);
+    const example = buildExampleBoard(template, []);
+    const { places, height } = layOutBoard(example.steps);
+    for (const { x, y } of places.values()) {
+      assert.ok(x > 0 && x < 100 && y >= 0 && y < height, id);
+    }
+    const { order, skipped } = findExampleOrder(example);
+    assert.equal(order.length + skipped.size, example.steps.length);
+    assert.equal(order[0], example.steps[0].id);
+  }
+});
+
+test("the week is told in one sentence", () => {
+  const tell = (succeeded: number, failed: number) =>
+    describeWeek({
+      total: succeeded + failed,
+      succeeded,
+      failed,
+      averageMs: null,
+    }).headline;
+  assert.equal(tell(0, 0), "0 runs");
+  assert.equal(tell(1, 0), "1 run, and it worked");
+  assert.equal(tell(4, 0), "4 runs, and all of them worked");
+  assert.equal(tell(4, 1), "5 runs, 1 failed");
 });

@@ -2,7 +2,6 @@ import { PRO_SCHEDULE_LIMIT } from "@/config/constants";
 import { loadWithoutAbandoned } from "@/features/executions/lib/execution-store";
 import { findPausedSchedules } from "@/features/triggers/server/paused-schedules";
 import { toClientNodeData } from "@/features/workflows/server/graph";
-import { addListDetails } from "@/features/workflows/server/list-workflows";
 import prisma from "@/lib/db";
 import type { PolarUser } from "@/lib/polar-customer";
 import {
@@ -10,10 +9,13 @@ import {
   getAttentionItems,
   type WorkflowSteps,
 } from "../lib/attention";
+import { buildBoard, type ConnectionRow, type RunRow } from "../lib/board";
+import { pickShownBoard } from "../lib/board-layout";
 import { getWindowStart, type RunBucket, summarizeWeek } from "../lib/stats";
 import { getUpcomingRuns, type ScheduleRow } from "../lib/upcoming";
 
 const RECENT_COUNT = 5;
+const MAX_OUTPUT_BYTES = 300_000;
 const CHECKED_WORKFLOWS = 30;
 const MAX_FAILED = 20;
 
@@ -124,15 +126,54 @@ const findProgress = async (userId: string) => {
   return progress;
 };
 
-const findRecentWorkflows = async (userId: string) =>
-  addListDetails(
-    await prisma.workflow.findMany({
+const findRecentWorkflows = (userId: string) =>
+  prisma.workflow.findMany({
+    where: { userId },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    take: RECENT_COUNT,
+    select: {
+      id: true,
+      name: true,
+      updatedAt: true,
+      connection: {
+        select: {
+          id: true,
+          workflowId: true,
+          fromNodeId: true,
+          toNodeId: true,
+          fromOutput: true,
+        },
+      },
+    },
+  }) satisfies Promise<Array<{ connection: ConnectionRow[] }>>;
+
+const findLastRuns = (userId: string) =>
+  prisma.$queryRaw<RunRow[]>`
+    SELECT recent."id" AS "workflowId", run.*
+    FROM (
+      SELECT "id" FROM "Workflow"
+      WHERE "userId" = ${userId}
+      ORDER BY "updatedAt" DESC, "id"
+      LIMIT ${RECENT_COUNT}
+    ) AS recent
+    CROSS JOIN LATERAL (
+      SELECT "id", "status"::text AS "status", "startedAt", LEFT("error", 300) AS "error",
+        CASE WHEN pg_column_size("output") < ${MAX_OUTPUT_BYTES} THEN "output" END AS "output"
+      FROM "Execution"
+      WHERE "workflowId" = recent."id"
+      ORDER BY "startedAt" DESC
+      LIMIT 1
+    ) AS run
+  `;
+
+const findConnectedTypes = async (userId: string) =>
+  (
+    await prisma.credential.findMany({
       where: { userId },
-      orderBy: { updatedAt: "desc" },
-      take: RECENT_COUNT,
-      select: { id: true, name: true, updatedAt: true },
-    }),
-  );
+      distinct: ["type"],
+      select: { type: true },
+    })
+  ).map(({ type }) => type);
 
 export const getHomeOverview = async (
   user: PolarUser,
@@ -141,24 +182,49 @@ export const getHomeOverview = async (
 ) => {
   const since = new Date(getWindowStart(now, timeZone));
 
-  const [buckets, failedRuns, workflows, schedules, paused, progress, recent] =
-    await loadWithoutAbandoned(() =>
-      Promise.all([
-        findRunBuckets(user.id, since),
-        findFailedRuns(user.id),
-        findSteps(user.id),
-        findActiveSchedules(user.id),
-        findPausedSchedules(user),
-        findProgress(user.id),
-        findRecentWorkflows(user.id),
-      ]),
-    );
+  const [
+    buckets,
+    failedRuns,
+    workflows,
+    schedules,
+    paused,
+    progress,
+    recent,
+    lastRuns,
+    connectedTypes,
+  ] = await loadWithoutAbandoned(() =>
+    Promise.all([
+      findRunBuckets(user.id, since),
+      findFailedRuns(user.id),
+      findSteps(user.id),
+      findActiveSchedules(user.id),
+      findPausedSchedules(user),
+      findProgress(user.id),
+      findRecentWorkflows(user.id),
+      findLastRuns(user.id),
+      findConnectedTypes(user.id),
+    ]),
+  );
+  const stepsById = new Map(workflows.map(({ id, nodes }) => [id, nodes]));
+  const runById = new Map(lastRuns.map((run) => [run.workflowId, run]));
+  const boards = recent.map(({ id, name, updatedAt, connection }) =>
+    buildBoard({
+      id,
+      name,
+      updatedAt,
+      connections: connection,
+      nodes: stepsById.get(id) ?? [],
+      run: runById.get(id) ?? null,
+    }),
+  );
   const pausedNodeIds = new Set(paused.map(({ nodeId }) => nodeId));
 
   return {
     now,
     progress,
-    recent,
+    boards,
+    shownBoardId: pickShownBoard(boards)?.id,
+    connectedTypes,
     week: summarizeWeek(buckets, now, timeZone),
     attention: getAttentionItems({
       failedRuns,

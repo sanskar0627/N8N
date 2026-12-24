@@ -13,12 +13,11 @@ export default function Loading() {
     >
       <div aria-busy="true" className="space-y-7">
         <span className="sr-only">Loading your overview</span>
-        <Skeleton className="h-52 rounded-lg" />
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Skeleton className="h-40 rounded-lg" />
-          <Skeleton className="h-40 rounded-lg" />
+        <Skeleton className="h-96 rounded-xl" />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <Skeleton className="h-64 rounded-lg" />
+          <Skeleton className="h-64 rounded-lg" />
         </div>
-        <Skeleton className="h-64 rounded-lg" />
       </div>
     </EntityContainer>
   );

@@ -1,31 +1,26 @@
 import {
   CalendarClockIcon,
-  CheckCircle2Icon,
   CirclePauseIcon,
-  WorkflowIcon,
   WrenchIcon,
   XCircleIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { EntityContainer, EntityHeader } from "@/components/entity-components";
 import { RelativeTime } from "@/components/relative-time";
-import { NodeIcon } from "@/features/editor/components/node-icon";
-import {
-  getNodeDefinition,
-  isTriggerType,
-} from "@/features/editor/lib/node-definitions";
-import { ExecutionStatusIcon } from "@/features/executions/components/execution-status";
+import { Button } from "@/components/ui/button";
 import { formatRun } from "@/features/triggers/components/schedule-trigger/describe";
 import { WorkflowsCreateButton } from "@/features/workflows/components/create-button";
 import { TemplateCards } from "@/features/workflows/components/template-browser";
 import type { TemplateSummary } from "@/features/workflows/template-groups";
-import type { ExecutionStatus } from "@/generated/prisma/enums";
-import { cn } from "@/lib/utils";
 import type { AttentionItem } from "../lib/attention";
+import type { ExampleBoard } from "../lib/board-layout";
 import { getGreeting } from "../lib/greeting";
 import type { HomeOverview } from "../server/overview";
-import { GettingStarted } from "./getting-started";
+import { ExampleBoards } from "./example-board";
 import { KeepFresh } from "./keep-fresh";
+import { LiveBoard } from "./live-board";
 import { RowLink, Rows, Section } from "./section";
+import { Services } from "./services";
 import { WeekSummary } from "./week-summary";
 
 const ATTENTION_ICONS = {
@@ -35,66 +30,34 @@ const ATTENTION_ICONS = {
   off: <CirclePauseIcon aria-hidden className="size-4" />,
 } satisfies Record<AttentionItem["kind"], React.ReactNode>;
 
-const RUN_TEXT: Record<ExecutionStatus, string> = {
-  RUNNING: "Running, started",
-  SUCCESS: "Succeeded",
-  FAILED: "Failed",
-};
-
-const Quiet = ({
-  icon,
-  children,
-}: {
-  icon: React.ReactNode;
-  children: React.ReactNode;
-}) => (
-  <p className="flex items-center gap-2.5 rounded-lg border border-dashed px-4 py-4 text-sm text-muted-foreground">
-    {icon}
-    <span>{children}</span>
-  </p>
-);
-
 const Attention = ({
   attention: { items, moreCount },
 }: Pick<HomeOverview, "attention">) => (
   <Section title="Needs attention">
-    {items.length === 0 ? (
-      <Quiet
-        icon={
-          <CheckCircle2Icon
-            aria-hidden
-            className="size-4 shrink-0 text-emerald-600"
-          />
-        }
-      >
-        All good. Nothing to fix.
-      </Quiet>
-    ) : (
-      <Rows>
-        {items.map((item) => (
-          <li key={item.id}>
-            <RowLink
-              href={item.href}
-              icon={ATTENTION_ICONS[item.kind]}
-              title={item.workflowName}
-            >
-              {item.at && (
-                <>
-                  Failed <RelativeTime value={item.at} />
-                  {" · "}
-                </>
-              )}
-              <span title={item.text}>{item.text}</span>
-            </RowLink>
-          </li>
-        ))}
-        {moreCount > 0 && (
-          <li className="px-4 py-2.5 text-xs text-muted-foreground">
-            And {moreCount} more
-          </li>
-        )}
-      </Rows>
-    )}
+    <Rows>
+      {items.map((item) => (
+        <li key={item.id}>
+          <RowLink
+            href={item.href}
+            icon={ATTENTION_ICONS[item.kind]}
+            title={item.workflowName}
+          >
+            {item.at && (
+              <>
+                Failed <RelativeTime value={item.at} />
+                {": "}
+              </>
+            )}
+            <span title={item.text}>{item.text}</span>
+          </RowLink>
+        </li>
+      ))}
+      {moreCount > 0 && (
+        <li className="px-4 py-2.5 text-xs text-muted-foreground">
+          And {moreCount} more
+        </li>
+      )}
+    </Rows>
   </Section>
 );
 
@@ -103,14 +66,23 @@ const Upcoming = ({
   now,
   timeZone,
 }: Pick<HomeOverview, "upcoming" | "now"> & { timeZone: string }) => (
-  <Section title="Coming up">
+  <Section title="Coming up" className="flex flex-col">
     {upcoming.length === 0 ? (
-      <Quiet
-        icon={<CalendarClockIcon aria-hidden className="size-4 shrink-0" />}
-      >
-        No schedules are on. Start a workflow with a Schedule step and it runs
-        by itself.
-      </Quiet>
+      <div className="flex flex-1 flex-col items-start justify-center gap-4 rounded-lg border bg-background p-4 sm:p-5">
+        <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10">
+          <CalendarClockIcon aria-hidden className="size-5.5 text-primary" />
+        </span>
+        <div className="space-y-1">
+          <h3 className="font-medium">Let one run by itself</h3>
+          <p className="text-sm text-muted-foreground">
+            Pick a time, like every morning at 8, and M9M does the rest. Your
+            next runs will show up here.
+          </p>
+        </div>
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/templates?for=schedule">See scheduled templates</Link>
+        </Button>
+      </div>
     ) : (
       <Rows>
         {upcoming.map(({ nodeId, workflowId, workflowName, rule, at }) => (
@@ -133,72 +105,24 @@ const Upcoming = ({
   </Section>
 );
 
-const Recent = ({ recent }: Pick<HomeOverview, "recent">) => (
-  <Section
-    title="Recent workflows"
-    link={{ href: "/workflows", label: "See all" }}
-  >
-    <Rows>
-      {recent.map(({ id, name, stepTypes, lastRun, updatedAt }) => {
-        const trigger = getNodeDefinition(stepTypes.find(isTriggerType));
-        return (
-          <li key={id}>
-            <RowLink
-              href={`/workflows/${id}`}
-              icon={
-                trigger ? (
-                  <NodeIcon icon={trigger.icon} size={16} />
-                ) : (
-                  <WorkflowIcon aria-hidden className="size-4" />
-                )
-              }
-              title={name}
-              end={
-                lastRun && (
-                  <ExecutionStatusIcon
-                    status={lastRun.status}
-                    className="shrink-0"
-                  />
-                )
-              }
-            >
-              {lastRun ? (
-                <>
-                  {RUN_TEXT[lastRun.status]}{" "}
-                  <RelativeTime value={lastRun.startedAt} />
-                </>
-              ) : (
-                <>
-                  No runs yet · Changed <RelativeTime value={updatedAt} />
-                </>
-              )}
-            </RowLink>
-          </li>
-        );
-      })}
-    </Rows>
-  </Section>
-);
-
 export const Home = ({
   overview,
   firstName,
   timeZone,
   hasSavedTimeZone,
-  starters,
+  examples,
   ideas,
 }: {
   overview: HomeOverview;
   firstName: string;
   timeZone: string;
   hasSavedTimeZone: boolean;
-  starters: readonly TemplateSummary[];
+  examples: readonly ExampleBoard[];
   ideas: readonly TemplateSummary[];
 }) => {
-  const { now, progress, recent, week, attention, upcoming } = overview;
-  const { hasWorkflow, hasRun, hasCredential } = progress;
-  const isNew = !hasWorkflow && !hasRun;
-  const showSteps = !hasWorkflow || !hasRun || !hasCredential;
+  const { now, progress, boards, shownBoardId, week, attention, upcoming } =
+    overview;
+  const isNew = boards.length === 0;
 
   return (
     <EntityContainer
@@ -215,43 +139,30 @@ export const Home = ({
       action={isNew ? undefined : <WorkflowsCreateButton />}
     >
       <KeepFresh
-        isRunning={recent.some(({ lastRun }) => lastRun?.status === "RUNNING")}
+        isRunning={boards.some(({ run }) => run?.status === "RUNNING")}
         usedTimeZone={timeZone}
         hasSavedTimeZone={hasSavedTimeZone}
       />
-      <div className="space-y-7 pb-6">
-        {hasRun && <WeekSummary week={week} />}
-        {showSteps && (
-          <GettingStarted
-            progress={progress}
-            latestWorkflowId={recent[0]?.id}
-            templates={starters}
-          />
+      <div className="space-y-8 pb-8">
+        {isNew ? (
+          <ExampleBoards examples={examples} />
+        ) : (
+          <LiveBoard boards={boards} defaultId={shownBoardId} />
         )}
-        {hasWorkflow && (
-          <div
-            className={cn(
-              "grid grid-cols-1 gap-7 lg:gap-5",
-              hasRun && "lg:grid-cols-2",
-            )}
-          >
-            {hasRun && <Attention attention={attention} />}
-            <div className="min-w-0 space-y-7">
-              {hasRun && (
-                <Upcoming upcoming={upcoming} now={now} timeZone={timeZone} />
-              )}
-              <Recent recent={recent} />
-            </div>
+        {attention.items.length > 0 && <Attention attention={attention} />}
+        {progress.hasRun && (
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-5">
+            <WeekSummary week={week} />
+            <Upcoming upcoming={upcoming} now={now} timeZone={timeZone} />
           </div>
         )}
-        {hasWorkflow && (
-          <Section
-            title="Try something new"
-            link={{ href: "/templates", label: "See all templates" }}
-          >
-            <TemplateCards templates={ideas} />
-          </Section>
-        )}
+        <Services connectedTypes={overview.connectedTypes} />
+        <Section
+          title={isNew ? "More ideas" : "Try something new"}
+          link={{ href: "/templates", label: "See all templates" }}
+        >
+          <TemplateCards templates={ideas} />
+        </Section>
       </div>
     </EntityContainer>
   );

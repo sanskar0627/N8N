@@ -2,10 +2,13 @@ import type { TemplateSummary } from "@/features/workflows/template-groups";
 
 const CARD_COUNT = 3;
 
-export const pickStarters = (templates: readonly TemplateSummary[]) =>
-  [...templates]
-    .sort((a, b) => a.needs.length - b.needs.length)
-    .slice(0, CARD_COUNT);
+export const EXAMPLE_IDS = [
+  "city-weather",
+  "telegram-chatbot",
+  "form-sorting",
+  "website-down",
+  "space-station",
+];
 
 export const pickIdeas = (
   templates: readonly TemplateSummary[],

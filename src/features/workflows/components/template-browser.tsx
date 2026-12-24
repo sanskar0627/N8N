@@ -39,7 +39,7 @@ const FROM_FILE = "file";
 const countWorkflows = (count: number) =>
   `${count} ${count === 1 ? "workflow" : "workflows"}`;
 
-const useStartWorkflow = (onImported?: () => void) => {
+export const useStartWorkflow = (onImported?: () => void) => {
   const router = useRouter();
   const blank = useCreateWorkflow();
   const fromTemplate = useCreateFromTemplate();

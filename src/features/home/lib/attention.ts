@@ -30,7 +30,7 @@ export type WorkflowSteps = {
   nodes: Array<Pick<Node, "id" | "type" | "data" | "position">>;
 };
 
-const describeSetup = (nodes: WorkflowSteps["nodes"]) => {
+export const describeSetup = (nodes: WorkflowSteps["nodes"]) => {
   const tasks = getSetupTasks(nodes);
   if (tasks.length === 0) return null;
   const [{ label, action }] = tasks;

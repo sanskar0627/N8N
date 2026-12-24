@@ -14,7 +14,7 @@ const describeDay = ({ succeeded, failed, running }: DayStats) =>
 const Bar = ({ value, className }: { value: number; className: string }) =>
   value > 0 ? (
     <span
-      className={cn("block min-h-[3px] w-full rounded-[2px]", className)}
+      className={cn("block min-h-1 w-full", className)}
       style={{ flex: `${value} 1 0` }}
     />
   ) : null;
@@ -61,13 +61,13 @@ export const WeekChart = ({ days }: { days: DayStats[] }) => {
               key={day.date}
               className="group/day relative flex min-w-0 flex-1 flex-col items-center"
             >
-              <div className="flex h-28 w-full flex-col items-center justify-end border-b">
-                <span className="pb-1 text-[11px] leading-4 text-muted-foreground tabular-nums">
+              <div className="flex h-32 w-full flex-col justify-end overflow-hidden rounded-md bg-muted transition-colors duration-150 group-hover/day:bg-accent">
+                <span className="pb-1 text-center text-[11px] leading-4 font-medium tabular-nums">
                   {total > 0 ? total : ""}
                 </span>
                 <span
-                  className="flex w-full max-w-7 flex-col gap-0.5 transition-opacity duration-150 group-hover/day:opacity-80"
-                  style={{ height: `${(total / max) * 80}%` }}
+                  className="flex w-full flex-col gap-0.5"
+                  style={{ height: `${(total / max) * 78}%` }}
                 >
                   <Bar value={day.running} className="bg-sky-300" />
                   <Bar value={day.failed} className="bg-red-600" />

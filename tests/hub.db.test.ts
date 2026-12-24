@@ -112,7 +112,15 @@ test("home and sidebar only show a person's own work", options, async () => {
     home.upcoming.map(({ workflowId }) => workflowId),
     [daily.id],
   );
-  assert.equal(home.recent.length, 2);
+  assert.deepEqual(
+    home.boards.map(({ id, run }) => [id, run?.status]),
+    [
+      [daily.id, undefined],
+      [rates.id, "FAILED"],
+    ],
+  );
+  assert.equal(home.shownBoardId, rates.id);
+  assert.equal(home.boards[1].edges.length, 2);
 
   const shell = await getShell(user.id);
   assert.equal(shell.workflowCount, 2);
