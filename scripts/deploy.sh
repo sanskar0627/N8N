@@ -10,6 +10,7 @@ app="${M9M_NAME:-m9m-app}"
 tries="${M9M_TRIES:-60}"
 old="$app-previous"
 postgres="postgres:18-alpine"
+certificates="${M9M_CERTIFICATES:-/etc/ssl/certs/ca-certificates.crt}"
 version="${SSH_ORIGINAL_COMMAND:-${1:-}}"
 
 umask 077
@@ -70,7 +71,8 @@ export DATABASE_URL
 
 say "Backing up the database"
 backup="$backups/m9m-$(date -u +%Y%m%d-%H%M%S).dump"
-docker run --rm --network "$network" -e DATABASE_URL "$postgres" \
+docker run --rm --network "$network" -e DATABASE_URL -e PGSSLROOTCERT=/certificates.crt \
+  -v "$certificates:/certificates.crt:ro" "$postgres" \
   sh -c 'pg_dump --format=custom --no-owner "$DATABASE_URL"' > "$backup" 2>> "$log" ||
   stop "the backup failed. Nothing was changed."
 docker run --rm -i "$postgres" pg_restore --list < "$backup" 2>> "$log" | grep 'TABLE DATA public user' >/dev/null ||
