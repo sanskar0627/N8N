@@ -9,7 +9,13 @@
 </p>
 
 <p align="center">
-  <a href="https://m9m.sanskarshukla.com"><strong>Live Demo →</strong></a>
+  <a href="https://m9m.sanskarshukla.com"><strong>Try it live</strong></a> ·
+  <a href="docs/m9m-demo.mp4"><strong>Watch the video</strong></a> ·
+  <a href="https://m9m.sanskarshukla.com/architecture"><strong>See how it is built</strong></a>
+</p>
+
+<p align="center">
+  <a href="docs/m9m-demo.mp4"><img src="docs/m9m-demo.gif" alt="M9M runs a workflow live: ten steps check the space station, the weather and earthquakes, then write a report" width="880"></a>
 </p>
 
 <p align="center">
@@ -33,13 +39,14 @@
 
 ## Key capabilities
 
-- **Visual workflow builder** — Drag nodes onto a React Flow canvas, connect them, and run. Triggers and actions live on the same graph.
-- **Model flexibility** — Gemini, Anthropic Claude, OpenAI, Groq, Mistral, DeepSeek, xAI, and hundreds of models through OpenRouter. Switch providers without rewriting the flow.
-- **Two ways to run** — With Inngest keys, manual runs are queued with steps and retries. Without them, runs happen inside the app. Every run is kept in the execution history either way.
-- **Credentials vault** — API keys and webhook URLs are encrypted at rest and selected per node. They never appear in node parameters.
-- **Live node status** — Real-time execution feedback in the editor as each node runs, plus a redacted output record under Executions.
-- **Safe HTTP by default** — The HTTP Request node blocks private networks, metadata hosts, hop-by-hop headers, and oversized responses.
-- **Auth and billing** — Email/password, Google, and GitHub sign-in via Better Auth. Free plan limited to 3 workflows; Pro billed through Polar.
+- **Visual workflow builder.** Drag nodes onto a React Flow canvas, connect them, and run. Triggers and actions live on the same graph.
+- **Model flexibility.** Gemini, Anthropic Claude, OpenAI, Groq, Mistral, DeepSeek, xAI, and hundreds of models through OpenRouter. Switch providers without rewriting the flow.
+- **Its own engine.** Runs happen inside the app: up to five steps at the same time, Yes and No paths, and a clear reason when something fails. With Inngest keys, manual runs can be queued with retries instead.
+- **Starts by itself.** Twelve triggers: schedules, webhooks, forms, payments, chat messages, new feed items and more. The same event never starts a workflow twice.
+- **Credentials vault.** API keys and webhook URLs are encrypted at rest and selected per node. They never appear in node parameters.
+- **Live node status.** Real-time execution feedback in the editor as each node runs, plus a redacted output record under Executions.
+- **Safe HTTP by default.** The HTTP Request node blocks private networks, metadata hosts, hop-by-hop headers, and oversized responses.
+- **Auth and billing.** Email/password, Google, and GitHub sign-in via Better Auth. The free plan holds 3 workflows. Every account can switch on Pro free for 30 days, with no card. After that Pro is billed through Polar.
 
 ## Integrations
 
@@ -137,7 +144,7 @@ Individual nodes can also be tested directly from the editor without running the
 
 ## How it works inside
 
-Open [/architecture](https://m9m.sanskarshukla.com/architecture) for an animated drawing of the whole system: nine short stories, each with the reasons behind it and links to the code.
+Open [/architecture](https://m9m.sanskarshukla.com/architecture) for an animated drawing of the whole system: nine short stories in 50 steps. Each step says what happens, why it was built that way, why not the obvious alternative, and links to the code.
 
 ## Share and back up workflows
 
@@ -168,11 +175,14 @@ docker run --env-file .env -p 3000:3000 m9m
 ```
 prisma/                 Schema and migrations
 showcase/               Example workflows to import
+docs/                   The demo video
 public/                 Logos and integration icons
+scripts/                Deploy, site check and page check
 src/app/                App Router pages, API routes, webhooks
 src/components/         Shared UI, sidebar, React Flow primitives
 src/features/
   auth/                 Login and signup
+  architecture/         The animated page that explains the system
   credentials/          Encrypted credential vault
   editor/               Canvas, header, execute / test
   executions/           Node executors, HTTP safety, run history
