@@ -1,7 +1,6 @@
 import {
   CalendarClockIcon,
   CirclePauseIcon,
-  NetworkIcon,
   WrenchIcon,
   XCircleIcon,
 } from "lucide-react";
@@ -17,6 +16,7 @@ import type { AttentionItem } from "../lib/attention";
 import type { ExampleBoard } from "../lib/board-layout";
 import { getGreeting } from "../lib/greeting";
 import type { HomeOverview } from "../server/overview";
+import { ArchitectureButton } from "./architecture-button";
 import { ExampleBoards } from "./example-board";
 import { KeepFresh } from "./keep-fresh";
 import { LiveBoard } from "./live-board";
@@ -139,15 +139,10 @@ export const Home = ({
         />
       }
       action={
-        <>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/architecture" prefetch={false}>
-              <NetworkIcon aria-hidden />
-              See the architecture
-            </Link>
-          </Button>
+        <div className="flex gap-2 max-sm:[&>*]:flex-1">
+          <ArchitectureButton />
           {!isNew && <WorkflowsCreateButton />}
-        </>
+        </div>
       }
     >
       <KeepFresh

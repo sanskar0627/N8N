@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { Button } from "@/components/ui/button";
+import { IconTile } from "@/features/editor/components/node-icon";
 import type { ExecutionStatus } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 import { useLiveRun } from "../hooks/use-live-run";
 import type { Board } from "../lib/board-layout";
-import { BoardDrawing, BoardIcon, getMainIcon } from "./board-drawing";
+import { BoardDrawing, getMainIcon } from "./board-drawing";
 import {
   BoardList,
   BoardMain,
@@ -185,9 +186,11 @@ export const LiveBoard = ({
               key={board.id}
               icon={
                 icon ? (
-                  <BoardIcon icon={icon} size={18} />
+                  <IconTile icon={icon} size={36} />
                 ) : (
-                  <PlusIcon aria-hidden className="size-4 text-slate-500" />
+                  <span className="flex size-9 items-center justify-center rounded-lg border border-dashed border-slate-500">
+                    <PlusIcon aria-hidden className="size-4 text-slate-400" />
+                  </span>
                 )
               }
               title={board.name}

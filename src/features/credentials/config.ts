@@ -63,7 +63,7 @@ export const CREDENTIAL_CONFIG = {
     label: "Resend (email)",
     description: "API key used by Email steps",
     placeholder: "re_...",
-    icon: "/logos/email.svg",
+    icon: "/logos/resend.svg",
   },
   [CredentialType.OPENAI]: {
     label: "OpenAI",

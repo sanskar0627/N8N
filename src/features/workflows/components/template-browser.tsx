@@ -15,7 +15,7 @@ import { Fragment, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EntitySearch, NoResultsView } from "@/components/entity-components";
 import { Button } from "@/components/ui/button";
-import { NodeIcon } from "@/features/editor/components/node-icon";
+import { IconTile } from "@/features/editor/components/node-icon";
 import { useUpgradeModal } from "@/hooks/use-upgrade-modal";
 import { cn } from "@/lib/utils";
 import {
@@ -179,7 +179,13 @@ const formatNeeds = (needs: string[]) =>
 
 const MAX_ICONS = 5;
 
-const TemplateIcons = ({ icons }: { icons: TemplateSummary["icons"] }) => {
+const TemplateIcons = ({
+  icons,
+  size,
+}: {
+  icons: TemplateSummary["icons"];
+  size?: CardSize;
+}) => {
   const shown =
     icons.length > MAX_ICONS ? icons.slice(0, MAX_ICONS - 1) : icons;
 
@@ -197,11 +203,8 @@ const TemplateIcons = ({ icons }: { icons: TemplateSummary["icons"] }) => {
                 className="hidden size-3 shrink-0 text-muted-foreground/60 @min-[13.75rem]:block group-data-[size=lg]/card:@max-[16.25rem]:hidden"
               />
             )}
-            <span
-              title={label}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-card group-data-[size=lg]/card:size-9"
-            >
-              <NodeIcon icon={icon} size={17} />
+            <span title={label} className="shrink-0">
+              <IconTile icon={icon} size={size === "lg" ? 36 : 30} />
             </span>
           </Fragment>
         ))}
@@ -301,7 +304,7 @@ export const TemplateCards = ({
           <li key={template.id}>
             <Tile
               size={size}
-              icons={<TemplateIcons icons={template.icons} />}
+              icons={<TemplateIcons icons={template.icons} size={size} />}
               title={template.name}
               text={template.benefit}
               note={<TemplateNeeds needs={template.needs} />}
@@ -449,7 +452,7 @@ export const TemplateBrowser = ({
                 <li key={template.id}>
                   <Tile
                     size={size}
-                    icons={<TemplateIcons icons={template.icons} />}
+                    icons={<TemplateIcons icons={template.icons} size={size} />}
                     title={template.name}
                     text={template.benefit}
                     note={<TemplateNeeds needs={template.needs} />}

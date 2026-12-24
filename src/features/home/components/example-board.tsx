@@ -4,9 +4,10 @@ import { ArrowRightIcon, Loader2Icon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { IconTile } from "@/features/editor/components/node-icon";
 import { useStartWorkflow } from "@/features/workflows/components/template-browser";
 import { type ExampleBoard, findExampleOrder } from "../lib/board-layout";
-import { BoardDrawing, BoardIcon, getMainIcon } from "./board-drawing";
+import { BoardDrawing, getMainIcon } from "./board-drawing";
 import {
   BoardList,
   BoardMain,
@@ -123,7 +124,7 @@ export const ExampleBoards = ({
             <BoardTab
               key={id}
               icon={
-                <BoardIcon icon={getMainIcon(steps) ?? "cursor"} size={18} />
+                <IconTile icon={getMainIcon(steps) ?? "cursor"} size={36} />
               }
               title={name}
               text={

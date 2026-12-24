@@ -76,9 +76,7 @@ export const BoardTab = ({
         isSelected && "bg-sidebar-accent",
       )}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-white">
-        {icon}
-      </span>
+      {icon}
       <span className="min-w-0 flex-1">
         <span title={title} className="block truncate text-sm font-medium">
           {title}

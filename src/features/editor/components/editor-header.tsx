@@ -120,7 +120,7 @@ export const EditorHeader = memo(
     onDownload,
   }: EditorHeaderProps) => (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3 md:px-4">
-      <SidebarTrigger />
+      <SidebarTrigger className="md:hidden" />
       <Breadcrumb className="min-w-0 flex-1">
         <BreadcrumbList className="flex-nowrap">
           <BreadcrumbItem className="max-sm:hidden">

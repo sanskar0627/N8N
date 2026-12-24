@@ -13,14 +13,12 @@ const account = (email: string, emailVerified = true) => ({
 
 test("owner accounts have Pro only with a verified address", async () => {
   const { hasActivePlan } = await import("../src/lib/polar-customer");
+  const { isOwnerAccount } = await import("../src/lib/owner-accounts");
   assert.equal(await hasActivePlan(account("me@example.com")), "active");
   assert.equal(await hasActivePlan(account("Partner@example.com")), "active");
-  assert.equal(
-    await hasActivePlan(account("me@example.com", false)),
-    "inactive",
-  );
-  assert.equal(await hasActivePlan(account("example.com")), "inactive");
-  assert.equal(await hasActivePlan(account("")), "inactive");
+  assert.equal(isOwnerAccount(account("me@example.com", false)), false);
+  assert.equal(isOwnerAccount(account("example.com")), false);
+  assert.equal(isOwnerAccount(account("")), false);
 });
 
 test("no owners are set by default", async () => {

@@ -71,6 +71,14 @@ test("one click gives thirty days of Pro", options, async () => {
   for (let count = 0; count < 3; count++) await add();
   await assert.rejects(add, { code: "FORBIDDEN" });
   assert.equal(await hasActivePlan(user), "inactive");
+  assert.equal(
+    await hasActivePlan({
+      ...user,
+      email: "trial-owner@test.dev",
+      emailVerified: false,
+    }),
+    "inactive",
+  );
   assert.equal((await getHomeOverview(user, "UTC")).canTryPro, true);
 
   const billing = await callBilling(user);

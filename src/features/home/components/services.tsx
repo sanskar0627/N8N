@@ -31,15 +31,15 @@ export const Services = ({
             <Link
               href={`/credentials?search=${encodeURIComponent(name)}`}
               title={benefit}
-              className="flex flex-col items-center gap-1.5 rounded-lg py-2 text-center outline-none transition-colors duration-150 hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex flex-col items-center gap-2 rounded-lg py-2 text-center outline-none transition-colors duration-150 hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              <span className="relative flex size-11 items-center justify-center rounded-xl border bg-background">
+              <span className="relative flex size-13 items-center justify-center rounded-2xl bg-background shadow-[inset_0_0_0_1px_rgb(15_23_42/0.08),0_1px_2px_rgb(15_23_42/0.06)]">
                 <Image
                   src={CREDENTIAL_CONFIG[type].icon}
                   alt=""
-                  width={22}
-                  height={22}
-                  className="size-5.5 object-contain"
+                  width={28}
+                  height={28}
+                  className="size-7 object-contain"
                 />
                 {isConnected(type) && (
                   <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-full border-2 border-canvas bg-emerald-600 text-white">

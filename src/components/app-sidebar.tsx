@@ -24,6 +24,7 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
 import {
@@ -45,8 +46,8 @@ export const AppSidebar = () => {
   return (
     <Sidebar collapsible="icon" className="overflow-hidden">
       <SidebarHeader className="gap-3 px-2 pt-3 pb-2 group-data-[collapsible=icon]:px-1.5">
-        <SidebarMenu>
-          <SidebarMenuItem>
+        <SidebarMenu className="flex-row items-center gap-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-start">
+          <SidebarMenuItem className="min-w-0 flex-1 group-data-[collapsible=icon]:flex-none">
             <SidebarMenuButton
               asChild
               tooltip="M9M"
@@ -59,6 +60,9 @@ export const AppSidebar = () => {
                 </span>
               </Link>
             </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem className="max-md:hidden">
+            <SidebarTrigger className="size-8 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-white" />
           </SidebarMenuItem>
         </SidebarMenu>
         <CommandSearch />

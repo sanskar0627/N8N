@@ -5,7 +5,7 @@ import {
   MinusIcon,
   XIcon,
 } from "lucide-react";
-import { NodeIcon } from "@/features/editor/components/node-icon";
+import { IconTile } from "@/features/editor/components/node-icon";
 import { BRANCH_LABELS } from "@/features/executions/lib/branches";
 import type { NodeRunStatus } from "@/features/executions/lib/run-state";
 import { cn } from "@/lib/utils";
@@ -17,34 +17,6 @@ import {
 } from "../lib/board-layout";
 
 const KEYBOARD_SCROLL = { tabIndex: 0 };
-
-const GLYPH_COLORS: Record<string, string> = {
-  cursor: "text-violet-600",
-  globe: "text-sky-600",
-  schedule: "text-amber-600",
-  webhook: "text-pink-600",
-  github: "text-slate-900",
-  split: "text-emerald-600",
-  text: "text-indigo-600",
-  wait: "text-orange-600",
-  failed: "text-red-600",
-};
-
-export const BoardIcon = ({
-  icon,
-  size,
-  isMuted,
-}: {
-  icon: string;
-  size: number;
-  isMuted?: boolean;
-}) => (
-  <NodeIcon
-    icon={icon}
-    size={size}
-    className={isMuted ? "text-slate-300 opacity-70" : GLYPH_COLORS[icon]}
-  />
-);
 
 export const getMainIcon = (steps: readonly BoardStep[]) =>
   (
@@ -69,9 +41,9 @@ const BADGES: Record<
 };
 
 const RINGS: Record<NodeRunStatus, string> = {
-  loading: "ring-3 ring-sky-400/60",
-  success: "ring-2 ring-emerald-400/70",
-  error: "ring-3 ring-red-400/80",
+  loading: "ring-3 ring-sky-300 ring-offset-3 ring-offset-sidebar",
+  success: "",
+  error: "ring-2 ring-red-400 ring-offset-3 ring-offset-sidebar",
   skipped: "",
 };
 
@@ -91,25 +63,20 @@ const StepBox = ({ step, size }: { step: BoardStep; size: number }) => {
 
   return (
     <span className="relative">
-      <span
-        style={{ width: size, height: size }}
+      <IconTile
+        icon={step.icon}
+        size={size}
+        isMuted={step.status === "skipped"}
         className={cn(
-          "flex items-center justify-center rounded-lg shadow-lg transition-[box-shadow,background-color] duration-200",
-          step.isTrigger && "rounded-l-[20px]",
+          "transition-[box-shadow] duration-200",
+          step.isTrigger && "rounded-l-[22px]",
           step.status && RINGS[step.status],
-          step.status === "skipped" ? "bg-slate-700" : "bg-white",
         )}
-      >
-        <BoardIcon
-          icon={step.icon}
-          size={28}
-          isMuted={step.status === "skipped"}
-        />
-      </span>
+      />
       {badge && (
         <span
           className={cn(
-            "absolute -top-1.5 -right-1.5 flex size-4.5 items-center justify-center rounded-full text-white",
+            "absolute -top-2 -right-2 flex size-5.5 items-center justify-center rounded-full border-3 border-sidebar text-white",
             badge.className,
           )}
         >
