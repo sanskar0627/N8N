@@ -8,18 +8,19 @@ datasource db {
 }
 
 model User {
-  id            String       @id
-  name          String
-  email         String
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  preferences   Json?
-  sessions      Session[]
-  accounts      Account[]
-  workflows     Workflow[]
-  credentials   Credential[]
+  id             String       @id
+  name           String
+  email          String
+  emailVerified  Boolean      @default(false)
+  image          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  preferences    Json?
+  proTrialEndsAt DateTime?
+  sessions       Session[]
+  accounts       Account[]
+  workflows      Workflow[]
+  credentials    Credential[]
 
   @@unique([email])
   @@map("user")

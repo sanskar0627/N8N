@@ -12,7 +12,7 @@ const READABLE_CODES = new Set([
   "SERVICE_UNAVAILABLE",
 ]);
 
-const showBillingError =
+export const showBillingError =
   (fallback: string) =>
   (error: { message: string; data?: { code?: string } | null }) => {
     toast.error(

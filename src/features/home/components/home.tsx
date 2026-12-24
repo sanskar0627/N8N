@@ -1,6 +1,7 @@
 import {
   CalendarClockIcon,
   CirclePauseIcon,
+  NetworkIcon,
   WrenchIcon,
   XCircleIcon,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import type { HomeOverview } from "../server/overview";
 import { ExampleBoards } from "./example-board";
 import { KeepFresh } from "./keep-fresh";
 import { LiveBoard } from "./live-board";
+import { ProOffer } from "./pro-offer";
 import { RowLink, Rows, Section } from "./section";
 import { Services } from "./services";
 import { WeekSummary } from "./week-summary";
@@ -136,7 +138,17 @@ export const Home = ({
           }
         />
       }
-      action={isNew ? undefined : <WorkflowsCreateButton />}
+      action={
+        <>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/architecture" prefetch={false}>
+              <NetworkIcon aria-hidden />
+              See the architecture
+            </Link>
+          </Button>
+          {!isNew && <WorkflowsCreateButton />}
+        </>
+      }
     >
       <KeepFresh
         isRunning={boards.some(({ run }) => run?.status === "RUNNING")}
@@ -144,6 +156,7 @@ export const Home = ({
         hasSavedTimeZone={hasSavedTimeZone}
       />
       <div className="space-y-8 pb-8">
+        {overview.canTryPro && <ProOffer />}
         {isNew ? (
           <ExampleBoards examples={examples} />
         ) : (

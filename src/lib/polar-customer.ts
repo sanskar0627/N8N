@@ -4,6 +4,7 @@ import {
   createCustomerStateCache,
   type PlanLookup,
 } from "@/lib/polar-state-cache";
+import { hasTrial } from "@/lib/pro-trial";
 
 export type PolarUser = {
   id: string;
@@ -136,7 +137,7 @@ export const hasActivePlan = async (
   user: PolarUser,
   lookup: PlanLookup = { recheckInactive: true },
 ): Promise<"active" | "inactive" | "unknown"> => {
-  if (isOwnerAccount(user)) return "active";
+  if (isOwnerAccount(user) || (await hasTrial(user.id))) return "active";
   if (!process.env.POLAR_ACCESS_TOKEN) return "inactive";
 
   const state = await customerStates.get(user, lookup);

@@ -1,24 +1,24 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { useBillingCheckout } from "../hooks/use-billing";
+import { useGetPro } from "../hooks/use-get-pro";
 
 export const UpgradeButton = ({ className }: { className?: string }) => {
-  const billingCheckout = useBillingCheckout();
+  const { getPro, isPending, label, pendingLabel } = useGetPro();
 
   return (
     <Button
       type="button"
       size="sm"
       className={className}
-      disabled={billingCheckout.isPending}
+      disabled={isPending}
       onClick={(event) => {
         event.stopPropagation();
-        billingCheckout.mutate();
+        getPro();
       }}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      {billingCheckout.isPending ? "Opening checkout..." : "Upgrade to Pro"}
+      {isPending ? pendingLabel : label}
     </Button>
   );
 };

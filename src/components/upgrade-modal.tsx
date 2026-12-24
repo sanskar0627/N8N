@@ -10,8 +10,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { FREE_WORKFLOW_LIMIT } from "@/config/constants";
-import { useBillingCheckout } from "@/features/subscriptions/hooks/use-billing";
+import { FREE_WORKFLOW_LIMIT, PRO_TRIAL_DAYS } from "@/config/constants";
+import { useGetPro } from "@/features/subscriptions/hooks/use-get-pro";
 
 interface UpgradeModalProps {
   open: boolean;
@@ -19,31 +19,34 @@ interface UpgradeModalProps {
 }
 
 export const UpgradeModal = ({ open, onOpenChange }: UpgradeModalProps) => {
-  const billingCheckout = useBillingCheckout();
+  const { getPro, isFree, isPending, label, pendingLabel } = useGetPro();
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Upgrade to Pro</AlertDialogTitle>
+          <AlertDialogTitle>
+            {isFree
+              ? `Get Pro free for ${PRO_TRIAL_DAYS} days`
+              : "Upgrade to Pro"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            The free plan includes {FREE_WORKFLOW_LIMIT} workflows. Upgrade to
-            create more, or delete one you no longer need. Checkout runs in test
-            mode, so you won't be charged.
+            The free plan includes {FREE_WORKFLOW_LIMIT} workflows.{" "}
+            {isFree
+              ? "With Pro you can make as many as you like. No card, no bill, and nothing to cancel."
+              : "Upgrade to create more, or delete one you no longer need. Checkout runs in test mode, so you won't be charged."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Not now</AlertDialogCancel>
           <AlertDialogAction
-            disabled={billingCheckout.isPending}
+            disabled={isPending}
             onClick={(event) => {
               event.preventDefault();
-              billingCheckout.mutate();
+              getPro(() => onOpenChange(false));
             }}
           >
-            {billingCheckout.isPending
-              ? "Opening checkout..."
-              : "Upgrade to Pro"}
+            {isPending ? pendingLabel : label}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

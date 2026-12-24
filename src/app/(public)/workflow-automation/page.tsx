@@ -1,6 +1,6 @@
 import { pageMetadata } from "@/components/seo/page-metadata";
 import { webApplication } from "@/components/seo/structured-data";
-import { FREE_SCHEDULE_LIMIT } from "@/config/constants";
+import { FREE_SCHEDULE_LIMIT, PRO_TRIAL_DAYS } from "@/config/constants";
 import {
   NODE_GROUP_LABELS,
   type NodeGroup,
@@ -138,9 +138,10 @@ const Page = () => (
     <Section title="What does it cost?">
       <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
         You can use M9M for free. The free plan has {FREE_PLAN_TEXT}. RSS feeds
-        that are on count towards the {FREE_SCHEDULE_LIMIT} schedules. AI
-        providers and other services charge you directly for what you use there,
-        and some have free models or free plans.
+        that are on count towards the {FREE_SCHEDULE_LIMIT} schedules. Every
+        account can also turn on Pro for {PRO_TRIAL_DAYS} days, once, with no
+        card and no bill. AI providers and other services charge you directly
+        for what you use there, and some have free models or free plans.
       </p>
     </Section>
 

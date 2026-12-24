@@ -3,7 +3,9 @@ import { loadWithoutAbandoned } from "@/features/executions/lib/execution-store"
 import { findPausedSchedules } from "@/features/triggers/server/paused-schedules";
 import { toClientNodeData } from "@/features/workflows/server/graph";
 import prisma from "@/lib/db";
+import { isOwnerAccount } from "@/lib/owner-accounts";
 import type { PolarUser } from "@/lib/polar-customer";
+import { findTrialEnd } from "@/lib/pro-trial";
 import {
   type FailedRun,
   getAttentionItems,
@@ -192,6 +194,7 @@ export const getHomeOverview = async (
     recent,
     lastRuns,
     connectedTypes,
+    trialEndsAt,
   ] = await loadWithoutAbandoned(() =>
     Promise.all([
       findRunBuckets(user.id, since),
@@ -203,6 +206,7 @@ export const getHomeOverview = async (
       findRecentWorkflows(user.id),
       findLastRuns(user.id),
       findConnectedTypes(user.id),
+      findTrialEnd(user.id),
     ]),
   );
   const stepsById = new Map(workflows.map(({ id, nodes }) => [id, nodes]));
@@ -225,6 +229,7 @@ export const getHomeOverview = async (
     boards,
     shownBoardId: pickShownBoard(boards)?.id,
     connectedTypes,
+    canTryPro: trialEndsAt === null && !isOwnerAccount(user),
     week: summarizeWeek(buckets, now, timeZone),
     attention: getAttentionItems({
       failedRuns,

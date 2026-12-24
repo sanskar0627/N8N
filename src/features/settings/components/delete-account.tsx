@@ -43,7 +43,7 @@ export const DeleteAccount = ({
   credentialCount: number;
 }) => {
   const { hasPassword } = identity;
-  const { hasActiveSubscription, subscription, isFreePlan, hasIncludedPro } =
+  const { hasActiveSubscription, subscription, isPro, isFreePlan } =
     useHasActiveSubscription();
   const portal = useBillingPortal();
   const { askThen, dialog } = useConfirmIdentity(identity);
@@ -56,8 +56,7 @@ export const DeleteAccount = ({
 
   const isPaying =
     hasActiveSubscription && subscription?.cancelAtPeriodEnd !== true;
-  const isPlanUnknown =
-    !hasActiveSubscription && !isFreePlan && !hasIncludedPro;
+  const isPlanUnknown = !isPro && !isFreePlan;
   const needsPlanConfirmation = isPaying || isPlanUnknown;
   const isReady =
     typed.trim().toLowerCase() === CONFIRMATION &&

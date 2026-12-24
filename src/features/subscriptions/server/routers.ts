@@ -8,6 +8,7 @@ import {
   hasActivePolarSubscription,
   type PolarUser,
 } from "@/lib/polar-customer";
+import { findTrialEnd, isTrialOn, startTrial } from "@/lib/pro-trial";
 import { createTRPCRouter, protectedProcedure } from "@/trpc/init";
 
 const BILLING_UNAVAILABLE =
@@ -60,15 +61,43 @@ export const billingRouter = createTRPCRouter({
   }),
 
   customerState: protectedProcedure.query(async ({ ctx }) => {
-    const state = await getPolarCustomerState({
-      id: ctx.auth.user.id,
-      email: ctx.auth.user.email,
-      name: ctx.auth.user.name,
-      emailVerified: ctx.auth.user.emailVerified,
-    });
+    const [state, trialEndsAt] = await Promise.all([
+      getPolarCustomerState({
+        id: ctx.auth.user.id,
+        email: ctx.auth.user.email,
+        name: ctx.auth.user.name,
+        emailVerified: ctx.auth.user.emailVerified,
+      }),
+      findTrialEnd(ctx.auth.user.id),
+    ]);
     const isOwner = isOwnerAccount(ctx.auth.user);
-    if (!state && !isOwner) return null;
-    return { activeSubscriptions: state?.activeSubscriptions ?? [], isOwner };
+    if (!state && !isOwner && !isTrialOn(trialEndsAt)) return null;
+    return {
+      activeSubscriptions: state?.activeSubscriptions ?? [],
+      isOwner,
+      trialEndsAt,
+    };
+  }),
+
+  startTrial: protectedProcedure.mutation(async ({ ctx }) => {
+    const { user } = ctx.auth;
+    const state = isOwnerAccount(user)
+      ? null
+      : await getPolarCustomerState(user);
+    if (isOwnerAccount(user) || hasActivePolarSubscription(state)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This account already has Pro.",
+      });
+    }
+    const endsAt = await startTrial(user.id);
+    if (!endsAt) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This account has already used its free month of Pro.",
+      });
+    }
+    return { endsAt };
   }),
 
   pausedSchedules: protectedProcedure.query(({ ctx }) =>

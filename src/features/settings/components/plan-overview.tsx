@@ -10,11 +10,10 @@ import {
   FREE_WORKFLOW_LIMIT,
   PRO_RUN_HISTORY_DAYS,
   PRO_SCHEDULE_LIMIT,
+  PRO_TRIAL_DAYS,
 } from "@/config/constants";
-import {
-  useBillingCheckout,
-  useBillingPortal,
-} from "@/features/subscriptions/hooks/use-billing";
+import { useBillingPortal } from "@/features/subscriptions/hooks/use-billing";
+import { useGetPro } from "@/features/subscriptions/hooks/use-get-pro";
 import {
   useHasActiveSubscription,
   useSubscription,
@@ -101,33 +100,36 @@ const useRenewal = () => {
 };
 
 export const PlanOverview = ({ usage }: { usage: Usage }) => {
-  const { isPro, isFreePlan, hasIncludedPro, isLoading } =
+  const { isPro, isFreePlan, hasIncludedPro, trialEndsAt, isLoading } =
     useHasActiveSubscription();
   const { refetch, isFetching } = useSubscription();
-  const checkout = useBillingCheckout();
+  const { getPro, isFree, isPending, label } = useGetPro();
   const portal = useBillingPortal();
   const renewal = useRenewal();
   const isKnown = isPro || isFreePlan;
 
   const upgradeButton = (
-    <PendingButton
-      isPending={checkout.isPending}
-      onClick={() => checkout.mutate()}
-    >
+    <PendingButton isPending={isPending} onClick={() => getPro()}>
       <StarIcon aria-hidden />
-      Upgrade to Pro
+      {label}
     </PendingButton>
   );
 
   const describePlan = (): ReactNode => {
     if (hasIncludedPro) return "Pro is included with this account.";
+    if (trialEndsAt) {
+      return `Free until ${formatDay(trialEndsAt)}. No bill comes after that. You go back to the free plan and keep your workflows, but schedules over ${FREE_SCHEDULE_LIMIT} pause and runs older than ${FREE_RUN_HISTORY_DAYS} days are deleted.`;
+    }
     if (isPro) return renewal ?? "Your plan is active.";
+    if (isFree) {
+      return `Free, for as long as you like. You can also try Pro for ${PRO_TRIAL_DAYS} days, with no card and nothing to cancel.`;
+    }
     if (isFreePlan) return "Free, for as long as you like.";
     return "We couldn't check your plan right now.";
   };
 
   const getAction = () => {
-    if (hasIncludedPro) return null;
+    if (hasIncludedPro || trialEndsAt) return null;
     if (isPro) {
       return (
         <PendingButton
@@ -169,7 +171,9 @@ export const PlanOverview = ({ usage }: { usage: Usage }) => {
           hasIncludedPro
             ? "Pro, included"
             : isPro
-              ? "Pro plan"
+              ? trialEndsAt
+                ? "Pro, free for now"
+                : "Pro plan"
               : isFreePlan
                 ? "Free plan"
                 : "Your plan"
@@ -238,7 +242,7 @@ export const PlanOverview = ({ usage }: { usage: Usage }) => {
               );
             })}
           </div>
-          {isFreePlan && (
+          {isFreePlan && !isFree && (
             <p className="text-xs text-muted-foreground">
               Checkout runs in test mode, so you won't be charged.
             </p>
